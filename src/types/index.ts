@@ -50,7 +50,9 @@ export interface Branch {
   id: string;
   name: string;
   address: string;
+  city?: string;
   phone: string;
+  whatsapp?: string;
   email: string;
   coordinates: {
     lat: number;
@@ -58,6 +60,8 @@ export interface Branch {
   };
   workingHours: WorkingHours;
   isActive: boolean;
+  features?: string[];
+  description?: string;
 }
 
 export interface WorkingHours {
@@ -143,6 +147,7 @@ export interface NewsArticle {
   publishedAt: Date;
   isPublished: boolean;
   isPinned: boolean;
+  isUrgent?: boolean;
   viewCount: number;
 }
 
@@ -241,13 +246,17 @@ export interface ChatMessage {
 // Application / Enrollment
 export interface Application {
   id: string;
+  type: 'enrollment' | 'tour' | 'question';
   parentName: string;
   parentPhone: string;
-  parentEmail: string;
+  parentEmail?: string;
   childName: string;
-  childBirthDate: Date;
+  childAge?: number;
+  childBirthDate?: Date;
   preferredBranchId?: string;
   preferredProgramId?: string;
+  preferredDate?: Date;
+  preferredTime?: string;
   message?: string;
   status: ApplicationStatus;
   createdAt: Date;
@@ -343,4 +352,15 @@ export interface CalendarEvent {
   groupId?: string;
   teacherId?: string;
   location?: string;
+}
+
+// Key Direction
+export interface KeyDirection {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  color: AccentColor;
+  ageRange: string;
+  features: string[];
 }
