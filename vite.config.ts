@@ -109,9 +109,19 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks: {
-          vendor: ["react", "react-dom", "react-router-dom"],
-          ui: ["framer-motion", "lucide-react", "recharts"],
+          // Core vendor - loaded immediately
+          vendor: ["react", "react-dom"],
+          // Router - needed for navigation
+          router: ["react-router-dom"],
+          // UI libraries - can be deferred slightly
+          motion: ["framer-motion"],
+          icons: ["lucide-react"],
+          // Heavy libraries - load on demand
+          charts: ["recharts"],
+          // Utils - lightweight, load with vendor
           utils: ["date-fns", "clsx", "tailwind-merge"],
+          // Query - load after initial render
+          query: ["@tanstack/react-query"],
         },
       },
     },
@@ -121,7 +131,14 @@ export default defineConfig(({ mode }) => ({
       compress: {
         drop_console: true,
         drop_debugger: true,
+        passes: 2,
+      },
+      mangle: {
+        safari10: true,
       },
     },
+    // Reduce chunk size for faster parsing
+    chunkSizeWarningLimit: 500,
+    target: "esnext",
   },
 }));
