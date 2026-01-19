@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Bell, BellOff, BookOpen, Calendar, MessageCircle, 
-  Megaphone, Image, Clock, Moon, Sun, Check
+  Megaphone, Image, Clock, Moon, Sun, Check, Loader2
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 interface NotificationCategory {
   id: string;
@@ -19,22 +21,40 @@ interface NotificationCategory {
   enabled: boolean;
 }
 
+interface DbPreferences {
+  push_enabled: boolean;
+  email_enabled: boolean;
+  sms_enabled: boolean;
+  homework_enabled: boolean;
+  schedule_enabled: boolean;
+  news_enabled: boolean;
+  chat_enabled: boolean;
+  albums_enabled: boolean;
+  quiet_hours_enabled: boolean;
+  quiet_hours_start: string;
+  quiet_hours_end: string;
+}
+
 const NotificationSettings = () => {
   const navigate = useNavigate();
-  const { notificationPreferences, updateNotificationPreferences } = useAuth();
+  const { user } = useAuth();
   
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
   const [categories, setCategories] = useState<NotificationCategory[]>([
-    { id: 'homework', label: 'Домашние задания', description: 'Новые задания и результаты проверки', icon: BookOpen, color: 'pink', enabled: notificationPreferences.homework },
-    { id: 'schedule', label: 'Расписание', description: 'Изменения в расписании занятий', icon: Calendar, color: 'yellow', enabled: notificationPreferences.schedule },
-    { id: 'chat', label: 'Сообщения', description: 'Новые сообщения от учителей', icon: MessageCircle, color: 'cyan', enabled: notificationPreferences.chat },
-    { id: 'news', label: 'Новости и объявления', description: 'Важные новости академии', icon: Megaphone, color: 'purple', enabled: notificationPreferences.news },
+    { id: 'homework', label: 'Домашние задания', description: 'Новые задания и результаты проверки', icon: BookOpen, color: 'pink', enabled: true },
+    { id: 'schedule', label: 'Расписание', description: 'Изменения в расписании занятий', icon: Calendar, color: 'yellow', enabled: true },
+    { id: 'chat', label: 'Сообщения', description: 'Новые сообщения от учителей', icon: MessageCircle, color: 'cyan', enabled: true },
+    { id: 'news', label: 'Новости и объявления', description: 'Важные новости академии', icon: Megaphone, color: 'purple', enabled: true },
     { id: 'albums', label: 'Фотоальбомы', description: 'Новые фотографии с занятий', icon: Image, color: 'green', enabled: true },
   ]);
 
   const [channels, setChannels] = useState({
-    push: notificationPreferences.push,
-    email: notificationPreferences.email,
-    sms: notificationPreferences.sms,
+    push: true,
+    email: true,
+    sms: false,
   });
 
   const [quietHours, setQuietHours] = useState({
@@ -43,7 +63,51 @@ const NotificationSettings = () => {
     end: '08:00',
   });
 
-  const [saved, setSaved] = useState(false);
+  // Load preferences from database
+  useEffect(() => {
+    const loadPreferences = async () => {
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('notification_preferences')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (data) {
+          setChannels({
+            push: data.push_enabled,
+            email: data.email_enabled,
+            sms: data.sms_enabled,
+          });
+
+          setCategories(prev => prev.map(cat => ({
+            ...cat,
+            enabled: data[`${cat.id}_enabled` as keyof DbPreferences] as boolean ?? true,
+          })));
+
+          setQuietHours({
+            enabled: data.quiet_hours_enabled,
+            start: data.quiet_hours_start?.slice(0, 5) || '22:00',
+            end: data.quiet_hours_end?.slice(0, 5) || '08:00',
+          });
+        }
+      } catch (error) {
+        console.error('Error loading preferences:', error);
+        toast.error('Не удалось загрузить настройки');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPreferences();
+  }, [user]);
 
   const toggleCategory = (id: string) => {
     setCategories(prev => prev.map(cat => 
@@ -57,25 +121,54 @@ const NotificationSettings = () => {
     setSaved(false);
   };
 
-  const handleSave = () => {
-    // Update auth context
-    const updatedPrefs = {
-      push: channels.push,
-      email: channels.email,
-      sms: channels.sms,
-      homework: categories.find(c => c.id === 'homework')?.enabled ?? true,
-      schedule: categories.find(c => c.id === 'schedule')?.enabled ?? true,
-      news: categories.find(c => c.id === 'news')?.enabled ?? true,
-      chat: categories.find(c => c.id === 'chat')?.enabled ?? true,
-    };
-    updateNotificationPreferences(updatedPrefs);
-    
-    // Save quiet hours to localStorage
-    localStorage.setItem('notification-quiet-hours', JSON.stringify(quietHours));
-    
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    if (!user) {
+      toast.error('Необходимо войти в систему');
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const preferences = {
+        user_id: user.id,
+        push_enabled: channels.push,
+        email_enabled: channels.email,
+        sms_enabled: channels.sms,
+        homework_enabled: categories.find(c => c.id === 'homework')?.enabled ?? true,
+        schedule_enabled: categories.find(c => c.id === 'schedule')?.enabled ?? true,
+        news_enabled: categories.find(c => c.id === 'news')?.enabled ?? true,
+        chat_enabled: categories.find(c => c.id === 'chat')?.enabled ?? true,
+        albums_enabled: categories.find(c => c.id === 'albums')?.enabled ?? true,
+        quiet_hours_enabled: quietHours.enabled,
+        quiet_hours_start: quietHours.start,
+        quiet_hours_end: quietHours.end,
+      };
+
+      const { error } = await supabase
+        .from('notification_preferences')
+        .upsert(preferences, { onConflict: 'user_id' });
+
+      if (error) throw error;
+
+      setSaved(true);
+      toast.success('Настройки сохранены');
+      setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      console.error('Error saving preferences:', error);
+      toast.error('Не удалось сохранить настройки');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-accent-cyan" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -262,13 +355,16 @@ const NotificationSettings = () => {
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
           <button 
             onClick={handleSave}
-            className={`w-full py-4 rounded-2xl font-semibold text-white transition-all ${
+            disabled={saving}
+            className={`w-full py-4 rounded-2xl font-semibold text-white transition-all disabled:opacity-70 ${
               saved 
                 ? 'bg-accent-green' 
                 : 'bg-gradient-to-r from-accent-cyan to-accent-pink hover:opacity-90'
             }`}
           >
-            {saved ? (
+            {saving ? (
+              <Loader2 className="w-5 h-5 animate-spin mx-auto" />
+            ) : saved ? (
               <span className="flex items-center justify-center gap-2">
                 <Check className="w-5 h-5" />
                 Сохранено
