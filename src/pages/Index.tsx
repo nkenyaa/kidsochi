@@ -65,7 +65,22 @@ const Index = () => {
             </motion.div>
             <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, delay: 0.2 }} className="relative">
               <div className="relative rounded-3xl overflow-hidden shadow-2xl">
-                <img src={heroImage} alt="Дети на занятиях в Kids Academy" className="w-full h-auto object-cover" width={1920} height={1080} fetchPriority="high" />
+                <picture>
+                  <source 
+                    type="image/webp"
+                    srcSet="/hero-kids-640.webp 640w, /hero-kids-1024.webp 1024w, /hero-kids.webp 1920w"
+                    sizes="(max-width: 640px) 640px, (max-width: 1024px) 1024px, 1920px"
+                  />
+                  <img 
+                    src={heroImage} 
+                    alt="Дети на занятиях в Kids Academy" 
+                    className="w-full h-auto object-cover" 
+                    width={1920} 
+                    height={1080} 
+                    fetchPriority="high"
+                    decoding="async"
+                  />
+                </picture>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
               </div>
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="absolute -bottom-6 -left-6 glass-strong p-4 rounded-2xl shadow-xl">
