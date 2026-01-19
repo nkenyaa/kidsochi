@@ -1,15 +1,34 @@
 import { useState, useEffect, useRef, ReactNode } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface LazySectionProps {
   children: ReactNode;
   rootMargin?: string;
   threshold?: number;
+  skeletonHeight?: string;
 }
+
+const SectionSkeleton = ({ height }: { height: string }) => (
+  <div className="container mx-auto px-4 py-12" style={{ minHeight: height }}>
+    <div className="space-y-8">
+      <div className="flex flex-col items-center gap-4">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-48 rounded-2xl" />
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 export const LazySection = ({ 
   children, 
   rootMargin = '100px',
-  threshold = 0 
+  threshold = 0,
+  skeletonHeight = '400px'
 }: LazySectionProps) => {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -33,8 +52,8 @@ export const LazySection = ({
   }, [rootMargin, threshold]);
 
   return (
-    <div ref={ref} style={{ minHeight: isVisible ? 'auto' : '100px' }}>
-      {isVisible ? children : null}
+    <div ref={ref}>
+      {isVisible ? children : <SectionSkeleton height={skeletonHeight} />}
     </div>
   );
 };
