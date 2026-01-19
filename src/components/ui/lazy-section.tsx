@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, ReactNode } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface LazySectionProps {
@@ -53,7 +54,28 @@ export const LazySection = ({
 
   return (
     <div ref={ref}>
-      {isVisible ? children : <SectionSkeleton height={skeletonHeight} />}
+      <AnimatePresence mode="wait">
+        {isVisible ? (
+          <motion.div
+            key="content"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
+          >
+            {children}
+          </motion.div>
+        ) : (
+          <motion.div
+            key="skeleton"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <SectionSkeleton height={skeletonHeight} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
