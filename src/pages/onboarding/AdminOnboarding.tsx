@@ -27,7 +27,7 @@ interface ChecklistItem {
 
 const AdminOnboarding = () => {
   const navigate = useNavigate();
-  const { user, completeOnboarding } = useAuth();
+  const { profile, completeOnboarding } = useAuth();
   
   const [checklist, setChecklist] = useState<ChecklistItem[]>([
     { 
@@ -127,7 +127,7 @@ const AdminOnboarding = () => {
               <Shield className="w-10 h-10 text-white" />
             </motion.div>
             <h1 className="font-display text-2xl font-bold mb-2">
-              Добро пожаловать, {user?.firstName}!
+              Добро пожаловать, {profile?.full_name?.split(' ')[0] || 'Администратор'}!
             </h1>
             <p className="text-muted-foreground">
               Настройте систему для начала работы

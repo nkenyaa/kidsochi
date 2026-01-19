@@ -57,7 +57,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const location = useLocation();
-  const { logout } = useAuth();
+  const { signOut } = useAuth();
 
   const isActive = (path: string) => {
     if (path === '/admin') {
@@ -145,7 +145,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       <div className="p-3 border-t border-border/50">
         <Button
           variant="ghost"
-          onClick={logout}
+          onClick={signOut}
           className={cn(
             'w-full justify-start gap-3 text-destructive hover:text-destructive hover:bg-destructive/10',
             collapsed && 'justify-center px-0'

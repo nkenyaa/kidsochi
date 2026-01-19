@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { useTranslation } from '@/i18n';
-import { useAuth, mockChildren } from '@/contexts/AuthContext';
-import { mockBranches } from '@/data/mock';
+import { useAuth } from '@/contexts/AuthContext';
+import { mockBranches, mockChildren } from '@/data/mock';
 import { generateWeekSchedule, type ScheduleEvent } from '@/data/schedule-mock';
 import {
   ViewSwitcher,

@@ -18,8 +18,9 @@ const DashboardConcierge = () => {
   const { user, selectedChild } = useAuth();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
+  const userName = selectedChild?.firstName || 'Пользователь';
   const [messages, setMessages] = useState<ConciergeMessage[]>([
-    conciergeStore.getGreeting(true, user?.firstName || selectedChild?.firstName),
+    conciergeStore.getGreeting(true, userName),
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);

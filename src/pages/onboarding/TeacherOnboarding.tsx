@@ -35,7 +35,7 @@ const subjects = [
 
 const TeacherOnboarding = () => {
   const navigate = useNavigate();
-  const { user, completeOnboarding } = useAuth();
+  const { profile, completeOnboarding } = useAuth();
   const [currentStep, setCurrentStep] = useState(0);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
@@ -96,7 +96,7 @@ const TeacherOnboarding = () => {
                     <Users className="w-8 h-8 text-white" />
                   </div>
                   <h2 className="font-display text-2xl font-bold mb-2">
-                    Здравствуйте, {user?.firstName}!
+                    Здравствуйте, {profile?.full_name?.split(' ')[0] || 'Педагог'}!
                   </h2>
                   <p className="text-muted-foreground">
                     Выберите группы, с которыми вы работаете

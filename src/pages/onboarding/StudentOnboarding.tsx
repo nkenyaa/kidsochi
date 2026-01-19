@@ -26,7 +26,7 @@ const mockAchievements = [
 
 const StudentOnboarding = () => {
   const navigate = useNavigate();
-  const { user, completeOnboarding } = useAuth();
+  const { profile, completeOnboarding } = useAuth();
   const [currentStep, setCurrentStep] = useState(0);
 
   const handleComplete = () => {
@@ -64,11 +64,11 @@ const StudentOnboarding = () => {
                     className="w-24 h-24 rounded-full bg-gradient-to-br from-accent-pink via-accent-purple to-accent-cyan mx-auto mb-4 flex items-center justify-center"
                   >
                     <span className="text-white font-display font-bold text-4xl">
-                      {user?.firstName?.[0] || 'У'}
+                      {profile?.full_name?.[0] || 'У'}
                     </span>
                   </motion.div>
                   <h1 className="font-display text-2xl font-bold mb-2">
-                    Привет, {user?.firstName || 'Ученик'}! 👋
+                    Привет, {profile?.full_name?.split(' ')[0] || 'Ученик'}! 👋
                   </h1>
                   <p className="text-muted-foreground">
                     Добро пожаловать в Kids Academy
