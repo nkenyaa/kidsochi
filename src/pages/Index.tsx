@@ -28,6 +28,7 @@ const Index = () => {
     <div className="min-h-screen bg-background gradient-mesh">
       <GlassHeader />
 
+      <main>
       {/* Hero Section */}
       <section className="relative pt-24 md:pt-32 pb-16 md:pb-24 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -242,6 +243,7 @@ const Index = () => {
           </motion.div>
         </div>
       </section>
+      </main>
 
       <Footer />
       <AssistantBubble />
