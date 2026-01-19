@@ -2,8 +2,9 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Calendar, BookOpen, MessageCircle, User } from 'lucide-react';
+import { Home, Calendar, BookOpen, MessageCircle, User, Bell } from 'lucide-react';
 import { useTranslation } from '@/i18n';
+import { useRealtimeNotifications } from '@/hooks/use-realtime-notifications';
 
 interface NavItem {
   icon: React.ElementType;
@@ -21,11 +22,12 @@ const GlassBottomNav = React.forwardRef<HTMLElement, GlassBottomNavProps>(
   ({ className, variant = 'parent' }, ref) => {
     const location = useLocation();
     const { t } = useTranslation();
+    const { unreadCount } = useRealtimeNotifications();
 
     const parentNavItems: NavItem[] = [
       { icon: Home, label: t('nav.today'), href: '/dashboard' },
       { icon: Calendar, label: t('nav.schedule'), href: '/schedule' },
-      { icon: BookOpen, label: t('nav.homework'), href: '/homework' },
+      { icon: Bell, label: 'Уведомления', href: '/notifications', badge: unreadCount },
       { icon: MessageCircle, label: t('nav.chat'), href: '/chat' },
       { icon: User, label: t('nav.profile'), href: '/profile' },
     ];
@@ -33,9 +35,9 @@ const GlassBottomNav = React.forwardRef<HTMLElement, GlassBottomNavProps>(
     const teacherNavItems: NavItem[] = [
       { icon: Home, label: t('nav.classes'), href: '/teacher/classes' },
       { icon: Calendar, label: t('nav.schedule'), href: '/teacher/schedule' },
-      { icon: BookOpen, label: t('nav.homework'), href: '/teacher/homework' },
+      { icon: Bell, label: 'Уведомления', href: '/notifications', badge: unreadCount },
       { icon: MessageCircle, label: t('nav.chat'), href: '/teacher/chats' },
-      { icon: User, label: t('nav.profile'), href: '/teacher/profile' },
+      { icon: User, label: t('nav.profile'), href: '/profile' },
     ];
 
     const navItems = variant === 'teacher' ? teacherNavItems : parentNavItems;
@@ -54,7 +56,8 @@ const GlassBottomNav = React.forwardRef<HTMLElement, GlassBottomNavProps>(
       >
         <div className="flex items-center justify-around h-16 px-2">
           {navItems.map((item) => {
-            const isActive = location.pathname === item.href;
+            const isActive = location.pathname === item.href || 
+              (item.href === '/notifications' && location.pathname.startsWith('/notifications'));
             const Icon = item.icon;
 
             return (
@@ -74,9 +77,13 @@ const GlassBottomNav = React.forwardRef<HTMLElement, GlassBottomNavProps>(
                 >
                   <Icon className="w-5 h-5" />
                   {item.badge && item.badge > 0 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-accent-pink text-white text-[10px] font-bold flex items-center justify-center">
-                      {item.badge > 9 ? '9+' : item.badge}
-                    </span>
+                    <motion.span 
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-pink text-white text-[10px] font-bold flex items-center justify-center"
+                    >
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </motion.span>
                   )}
                 </motion.div>
                 <span className="text-[10px] font-medium">{item.label}</span>
