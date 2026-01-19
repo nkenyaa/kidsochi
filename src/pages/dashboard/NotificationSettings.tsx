@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Bell, BellOff, BookOpen, Calendar, MessageCircle, 
-  Megaphone, Image, Clock, Moon, Sun, Check, Loader2
+  Megaphone, Image, Moon, Sun, Check, Loader2, Smartphone
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { usePushNotifications } from '@/hooks/use-push-notifications';
 
 interface NotificationCategory {
   id: string;
@@ -38,6 +39,7 @@ interface DbPreferences {
 const NotificationSettings = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isSupported: pushSupported, isSubscribed: pushSubscribed, loading: pushLoading, subscribe: subscribePush, unsubscribe: unsubscribePush } = usePushNotifications();
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,6 +64,15 @@ const NotificationSettings = () => {
     start: '22:00',
     end: '08:00',
   });
+
+  // Handle push notification toggle
+  const handlePushToggle = async (enabled: boolean) => {
+    if (enabled) {
+      await subscribePush();
+    } else {
+      await unsubscribePush();
+    }
+  };
 
   // Load preferences from database
   useEffect(() => {
@@ -188,8 +199,35 @@ const NotificationSettings = () => {
       </header>
 
       <main className="p-4 space-y-6">
+        {/* Push Notifications (Web Push) */}
+        {pushSupported && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+            <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">Push-уведомления на устройство</h2>
+            <GlassCard>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-accent-cyan/15 flex items-center justify-center">
+                    <Smartphone className="w-5 h-5 text-accent-cyan" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">Уведомления на это устройство</p>
+                    <p className="text-sm text-muted-foreground">
+                      {pushSubscribed ? 'Включены' : 'Получайте уведомления даже когда приложение закрыто'}
+                    </p>
+                  </div>
+                </div>
+                {pushLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                ) : (
+                  <Switch checked={pushSubscribed} onCheckedChange={handlePushToggle} />
+                )}
+              </div>
+            </GlassCard>
+          </motion.div>
+        )}
+
         {/* Notification Channels */}
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">Способы доставки</h2>
           <GlassCard className="divide-y divide-border">
             <div className="flex items-center justify-between py-4 first:pt-0 last:pb-0">
@@ -198,8 +236,8 @@ const NotificationSettings = () => {
                   <Bell className="w-5 h-5 text-accent-cyan" />
                 </div>
                 <div>
-                  <p className="font-medium text-foreground">Push-уведомления</p>
-                  <p className="text-sm text-muted-foreground">На это устройство</p>
+                  <p className="font-medium text-foreground">Push в приложении</p>
+                  <p className="text-sm text-muted-foreground">Уведомления при открытом приложении</p>
                 </div>
               </div>
               <Switch checked={channels.push} onCheckedChange={() => toggleChannel('push')} />
