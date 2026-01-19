@@ -46,6 +46,7 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
               <button
                 onClick={() => setIsOpen(false)}
                 className="p-2 rounded-lg hover:bg-secondary transition-colors"
+                aria-label={t('assistant.close')}
               >
                 <X className="w-4 h-4 text-muted-foreground" />
               </button>
@@ -93,6 +94,7 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
                 <button
                   disabled={!message.trim()}
                   className="p-2.5 rounded-xl bg-gradient-to-r from-accent-cyan to-accent-pink text-white disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                  aria-label={t('assistant.send')}
                 >
                   <Send className="w-5 h-5" />
                 </button>
@@ -107,6 +109,7 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={isOpen ? t('assistant.close') : t('assistant.open')}
         className={cn(
           'w-14 h-14 rounded-full shadow-lg flex items-center justify-center transition-all duration-300',
           isOpen
