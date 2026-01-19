@@ -3,8 +3,7 @@
 @tailwind utilities;
 
 /* Kids Academy Design System - Liquid Glass 2026 */
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap');
+/* Fonts loaded via HTML head with font-display: swap */
 
 @layer base {
   :root {
