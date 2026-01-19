@@ -29,6 +29,8 @@ import Schedule from "./pages/dashboard/Schedule";
 import Homework from "./pages/dashboard/Homework";
 import Chat from "./pages/dashboard/Chat";
 import Profile from "./pages/dashboard/Profile";
+import Notifications from "./pages/dashboard/Notifications";
+import NotificationSettings from "./pages/dashboard/NotificationSettings";
 
 // Teacher Pages
 import TeacherClasses from "./pages/teacher/Classes";
@@ -120,6 +122,17 @@ const App = () => (
                 <Profile />
               </ProtectedRoute>
             } />
+            <Route path="/notifications" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Notifications />
+              </ProtectedRoute>
+            } />
+            <Route path="/notifications/settings" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <NotificationSettings />
+              </ProtectedRoute>
+            } />
+            <Route path="/gallery/:albumId" element={<PublicRoute><Gallery /></PublicRoute>} />
 
             {/* Teacher Routes */}
             <Route path="/teacher/classes" element={
