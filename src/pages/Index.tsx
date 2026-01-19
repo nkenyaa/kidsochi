@@ -6,6 +6,7 @@ import { GlassHeader } from '@/components/ui/glass-header';
 import { Chip } from '@/components/ui/chip';
 import { Footer } from '@/components/ui/footer';
 import { AssistantBubble } from '@/components/ui/assistant-bubble';
+import { LazySection } from '@/components/ui/lazy-section';
 import { useTranslation } from '@/i18n';
 import decorativeShapesSmall from '@/assets/decorative-shapes-small.webp';
 
@@ -78,34 +79,48 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Lazy loaded sections */}
-      <Suspense fallback={null}>
-        <KeyDirectionsSection />
-      </Suspense>
+      {/* Lazy loaded sections with intersection observer */}
+      <LazySection>
+        <Suspense fallback={null}>
+          <KeyDirectionsSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <FeaturesSection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <FeaturesSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <AdvantagesSection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <AdvantagesSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <ProgramsSection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <ProgramsSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <NewsSection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <NewsSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <TestimonialsSection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <TestimonialsSection />
+        </Suspense>
+      </LazySection>
       
-      <Suspense fallback={null}>
-        <CTASection />
-      </Suspense>
+      <LazySection>
+        <Suspense fallback={null}>
+          <CTASection />
+        </Suspense>
+      </LazySection>
       </main>
 
       <Footer />
