@@ -12,8 +12,9 @@ import { AssistantBubble } from '@/components/ui/assistant-bubble';
 import { useTranslation } from '@/i18n';
 import { mockPrograms, mockNews, features, testimonials, keyDirections, advantages } from '@/data/mock';
 import type { AccentColor } from '@/types';
-import heroImage from '@/assets/hero-kids.jpg';
 import decorativeShapesSmall from '@/assets/decorative-shapes-small.webp';
+
+const heroImage = '/hero-kids.jpg';
 
 const iconMap = { Users, Sparkles, Heart, Shield, GraduationCap, Baby, Languages, Palette, Sun };
 
