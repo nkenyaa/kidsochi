@@ -1,0 +1,373 @@
+import type {
+  Program,
+  NewsArticle,
+  Branch,
+  Album,
+  FAQEntry,
+  CalendarEvent,
+  User,
+  Group,
+} from '@/types';
+
+// Mock Programs
+export const mockPrograms: Program[] = [
+  {
+    id: '1',
+    title: 'Раннее развитие',
+    slug: 'early-development',
+    description: 'Комплексная программа для самых маленьких, направленная на всестороннее развитие ребёнка через игру и творчество.',
+    shortDescription: 'Первые шаги в мир знаний для малышей от 1 до 3 лет',
+    ageRange: { min: 1, max: 3 },
+    duration: '45 мин',
+    price: 5000,
+    currency: 'RUB',
+    features: [
+      'Развитие мелкой моторики',
+      'Музыкальные занятия',
+      'Творческие мастерские',
+      'Сенсорное развитие',
+    ],
+    image: '/placeholder.svg',
+    color: 'pink',
+    isActive: true,
+  },
+  {
+    id: '2',
+    title: 'Подготовка к школе',
+    slug: 'preschool',
+    description: 'Качественная подготовка к школе: чтение, письмо, математика и развитие логического мышления.',
+    shortDescription: 'Комплексная подготовка к школе для детей 5-7 лет',
+    ageRange: { min: 5, max: 7 },
+    duration: '60 мин',
+    price: 6000,
+    currency: 'RUB',
+    features: [
+      'Обучение чтению и письму',
+      'Математика и логика',
+      'Развитие речи',
+      'Подготовка руки к письму',
+    ],
+    image: '/placeholder.svg',
+    color: 'cyan',
+    isActive: true,
+  },
+  {
+    id: '3',
+    title: 'Английский язык',
+    slug: 'english',
+    description: 'Погружение в языковую среду с носителями языка. Игровая методика для естественного усвоения.',
+    shortDescription: 'Английский через игру для детей от 3 лет',
+    ageRange: { min: 3, max: 12 },
+    duration: '45-60 мин',
+    price: 7000,
+    currency: 'RUB',
+    features: [
+      'Носители языка',
+      'Игровая методика',
+      'Мини-группы до 6 человек',
+      'Подготовка к международным экзаменам',
+    ],
+    image: '/placeholder.svg',
+    color: 'yellow',
+    isActive: true,
+  },
+  {
+    id: '4',
+    title: 'Творческая студия',
+    slug: 'art-studio',
+    description: 'Рисование, лепка, аппликация и другие виды творчества для развития воображения и креативности.',
+    shortDescription: 'Раскрой творческий потенциал ребёнка',
+    ageRange: { min: 3, max: 10 },
+    duration: '60 мин',
+    price: 4500,
+    currency: 'RUB',
+    features: [
+      'Различные техники рисования',
+      'Лепка и скульптура',
+      'Работа с разными материалами',
+      'Персональные выставки работ',
+    ],
+    image: '/placeholder.svg',
+    color: 'green',
+    isActive: true,
+  },
+  {
+    id: '5',
+    title: 'Робототехника',
+    slug: 'robotics',
+    description: 'Основы программирования и конструирования для юных инженеров и изобретателей.',
+    shortDescription: 'STEM-образование для детей от 6 лет',
+    ageRange: { min: 6, max: 14 },
+    duration: '90 мин',
+    price: 8000,
+    currency: 'RUB',
+    features: [
+      'Конструирование роботов',
+      'Основы программирования',
+      'Участие в соревнованиях',
+      'Проектная работа',
+    ],
+    image: '/placeholder.svg',
+    color: 'purple',
+    isActive: true,
+  },
+];
+
+// Mock News
+export const mockNews: NewsArticle[] = [
+  {
+    id: '1',
+    title: 'Открытие нового филиала в Центральном районе',
+    slug: 'new-branch-opening',
+    excerpt: 'Рады сообщить об открытии нового современного филиала Kids Academy в самом сердце города.',
+    content: 'Полный текст новости...',
+    coverImage: '/placeholder.svg',
+    author: {
+      id: '1',
+      name: 'Администрация',
+    },
+    category: 'announcements',
+    tags: ['открытие', 'филиал'],
+    publishedAt: new Date('2026-01-15'),
+    isPublished: true,
+    isPinned: true,
+    viewCount: 234,
+  },
+  {
+    id: '2',
+    title: 'Наши ученики победили на городской олимпиаде',
+    slug: 'olympiad-winners',
+    excerpt: 'Поздравляем наших учеников с блестящей победой на городской олимпиаде по робототехнике!',
+    content: 'Полный текст новости...',
+    coverImage: '/placeholder.svg',
+    author: {
+      id: '2',
+      name: 'Отдел робототехники',
+    },
+    category: 'achievements',
+    tags: ['робототехника', 'достижения', 'олимпиада'],
+    publishedAt: new Date('2026-01-10'),
+    isPublished: true,
+    isPinned: false,
+    viewCount: 456,
+  },
+  {
+    id: '3',
+    title: 'Мастер-класс по живописи в эти выходные',
+    slug: 'painting-masterclass',
+    excerpt: 'Приглашаем на бесплатный мастер-класс по акварельной живописи для детей и родителей.',
+    content: 'Полный текст новости...',
+    coverImage: '/placeholder.svg',
+    author: {
+      id: '3',
+      name: 'Творческая студия',
+    },
+    category: 'events',
+    tags: ['мастер-класс', 'творчество', 'живопись'],
+    publishedAt: new Date('2026-01-08'),
+    isPublished: true,
+    isPinned: false,
+    viewCount: 189,
+  },
+];
+
+// Mock Branches
+export const mockBranches: Branch[] = [
+  {
+    id: '1',
+    name: 'Центральный филиал',
+    address: 'ул. Пушкина, д. 10, Москва',
+    phone: '+7 (495) 123-45-67',
+    email: 'central@kidsacademy.ru',
+    coordinates: { lat: 55.7558, lng: 37.6173 },
+    workingHours: {
+      monday: { start: '09:00', end: '20:00' },
+      tuesday: { start: '09:00', end: '20:00' },
+      wednesday: { start: '09:00', end: '20:00' },
+      thursday: { start: '09:00', end: '20:00' },
+      friday: { start: '09:00', end: '20:00' },
+      saturday: { start: '10:00', end: '18:00' },
+      sunday: null,
+    },
+    isActive: true,
+  },
+  {
+    id: '2',
+    name: 'Филиал на Северной',
+    address: 'пр. Мира, д. 25, корп. 2, Москва',
+    phone: '+7 (495) 234-56-78',
+    email: 'north@kidsacademy.ru',
+    coordinates: { lat: 55.7820, lng: 37.6340 },
+    workingHours: {
+      monday: { start: '09:00', end: '20:00' },
+      tuesday: { start: '09:00', end: '20:00' },
+      wednesday: { start: '09:00', end: '20:00' },
+      thursday: { start: '09:00', end: '20:00' },
+      friday: { start: '09:00', end: '20:00' },
+      saturday: { start: '10:00', end: '18:00' },
+      sunday: null,
+    },
+    isActive: true,
+  },
+];
+
+// Mock Albums
+export const mockAlbums: Album[] = [
+  {
+    id: '1',
+    title: 'Новогодний утренник 2025',
+    description: 'Фотографии с праздничного новогоднего утренника',
+    coverImage: '/placeholder.svg',
+    photos: [],
+    eventDate: new Date('2025-12-25'),
+    createdBy: 'admin',
+    isPublic: true,
+    isApproved: true,
+    createdAt: new Date('2025-12-26'),
+  },
+  {
+    id: '2',
+    title: 'Мастер-класс по лепке',
+    description: 'Занятия в творческой студии',
+    coverImage: '/placeholder.svg',
+    photos: [],
+    groupId: '1',
+    eventDate: new Date('2026-01-05'),
+    createdBy: 'teacher1',
+    isPublic: true,
+    isApproved: true,
+    createdAt: new Date('2026-01-05'),
+  },
+];
+
+// Mock FAQ
+export const mockFAQ: FAQEntry[] = [
+  {
+    id: '1',
+    question: 'Как записаться на пробное занятие?',
+    answer: 'Вы можете записаться на пробное занятие через форму на сайте, по телефону или написав нам в мессенджер. Пробное занятие бесплатное!',
+    category: 'enrollment',
+    keywords: ['запись', 'пробное', 'занятие', 'бесплатно'],
+    isActive: true,
+    order: 1,
+  },
+  {
+    id: '2',
+    question: 'Какие формы оплаты вы принимаете?',
+    answer: 'Мы принимаем оплату наличными, банковскими картами, а также безналичный расчёт для юридических лиц. Возможна оплата материнским капиталом.',
+    category: 'payment',
+    keywords: ['оплата', 'карта', 'наличные', 'материнский капитал'],
+    isActive: true,
+    order: 2,
+  },
+  {
+    id: '3',
+    question: 'Какой размер групп?',
+    answer: 'В наших группах занимается от 4 до 8 детей в зависимости от программы. Это позволяет уделить внимание каждому ребёнку.',
+    category: 'classes',
+    keywords: ['группа', 'размер', 'дети', 'количество'],
+    isActive: true,
+    order: 3,
+  },
+];
+
+// Mock Calendar Events
+export const mockCalendarEvents: CalendarEvent[] = [
+  {
+    id: '1',
+    title: 'Английский язык',
+    description: 'Занятие с носителем языка',
+    startTime: new Date('2026-01-20T10:00:00'),
+    endTime: new Date('2026-01-20T10:45:00'),
+    type: 'lesson',
+    color: 'yellow',
+    teacherId: 'teacher1',
+    location: 'Кабинет 5',
+  },
+  {
+    id: '2',
+    title: 'Подготовка к школе',
+    startTime: new Date('2026-01-20T11:00:00'),
+    endTime: new Date('2026-01-20T12:00:00'),
+    type: 'lesson',
+    color: 'cyan',
+    teacherId: 'teacher2',
+    location: 'Кабинет 3',
+  },
+  {
+    id: '3',
+    title: 'Сдать домашнее задание',
+    startTime: new Date('2026-01-21T00:00:00'),
+    endTime: new Date('2026-01-21T23:59:00'),
+    type: 'homework',
+    color: 'pink',
+  },
+];
+
+// Mock User (Current logged in)
+export const mockCurrentUser: User = {
+  id: 'parent1',
+  email: 'parent@example.com',
+  phone: '+7 (999) 123-45-67',
+  firstName: 'Анна',
+  lastName: 'Иванова',
+  role: 'parent',
+  createdAt: new Date('2024-09-01'),
+  updatedAt: new Date('2026-01-15'),
+};
+
+// Features for home page
+export const features = [
+  {
+    icon: 'Users',
+    title: 'Опытные педагоги',
+    description: 'Сертифицированные специалисты с многолетним опытом работы с детьми',
+    color: 'cyan' as const,
+  },
+  {
+    icon: 'Sparkles',
+    title: 'Современные методики',
+    description: 'Инновационные подходы к обучению, основанные на последних исследованиях',
+    color: 'pink' as const,
+  },
+  {
+    icon: 'Heart',
+    title: 'Индивидуальный подход',
+    description: 'Внимание к особенностям каждого ребёнка для максимального раскрытия потенциала',
+    color: 'yellow' as const,
+  },
+  {
+    icon: 'Shield',
+    title: 'Безопасная среда',
+    description: 'Комфортное и безопасное пространство для развития и творчества',
+    color: 'green' as const,
+  },
+];
+
+// Testimonials
+export const testimonials = [
+  {
+    id: '1',
+    name: 'Елена М.',
+    role: 'Мама Артёма, 5 лет',
+    content: 'Сын с удовольствием ходит на занятия! За полгода научился читать и считать. Спасибо педагогам за терпение и профессионализм.',
+    avatar: '/placeholder.svg',
+    rating: 5,
+  },
+  {
+    id: '2',
+    name: 'Дмитрий К.',
+    role: 'Папа Софии, 7 лет',
+    content: 'Отличная подготовка к школе. Дочь пошла в первый класс полностью готовой, учителя отмечают её успехи.',
+    avatar: '/placeholder.svg',
+    rating: 5,
+  },
+  {
+    id: '3',
+    name: 'Мария С.',
+    role: 'Мама Максима, 4 года',
+    content: 'Прекрасная атмосфера и внимательные педагоги. Ребёнок каждый раз с нетерпением ждёт занятий.',
+    avatar: '/placeholder.svg',
+    rating: 5,
+  },
+];
