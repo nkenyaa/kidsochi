@@ -13,7 +13,7 @@ import { useTranslation } from '@/i18n';
 import { mockPrograms, mockNews, features, testimonials, keyDirections, advantages } from '@/data/mock';
 import type { AccentColor } from '@/types';
 import heroImage from '@/assets/hero-kids.jpg';
-import decorativeShapes from '@/assets/decorative-shapes.png';
+import decorativeShapesSmall from '@/assets/decorative-shapes-small.png';
 
 const iconMap = { Users, Sparkles, Heart, Shield, GraduationCap, Baby, Languages, Palette, Sun };
 
@@ -31,9 +31,9 @@ const Index = () => {
       {/* Hero Section */}
       <section className="relative pt-24 md:pt-32 pb-16 md:pb-24 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <motion.img src={decorativeShapes} alt="" className="absolute -top-20 -right-20 w-96 h-96 opacity-30 animate-float"
+          <motion.img src={decorativeShapesSmall} alt="" className="absolute -top-20 -right-20 w-96 h-96 opacity-30 animate-float"
             initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 0.3, scale: 1 }} transition={{ duration: 1 }} />
-          <motion.img src={decorativeShapes} alt="" className="absolute -bottom-20 -left-20 w-72 h-72 opacity-20 animate-float-delayed rotate-180"
+          <motion.img src={decorativeShapesSmall} alt="" className="absolute -bottom-20 -left-20 w-72 h-72 opacity-20 animate-float-delayed rotate-180"
             initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 0.2, scale: 1 }} transition={{ duration: 1, delay: 0.3 }} />
         </div>
 
