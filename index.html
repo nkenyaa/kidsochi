@@ -1,26 +1,75 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- TODO: Set the document title to the name of your application -->
-    <title>Lovable App</title>
-    <meta name="description" content="Lovable Generated Project" />
-    <meta name="author" content="Lovable" />
-
-    <!-- TODO: Update og:title to match your application name -->
-    <meta property="og:title" content="Lovable App" />
-    <meta property="og:description" content="Lovable Generated Project" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+    
+    <!-- Primary Meta Tags -->
+    <title>Kids Academy Сочи — Детский образовательный центр</title>
+    <meta name="description" content="Детский образовательный центр Kids Academy в Сочи. Развивающие программы для детей от 3 до 14 лет. Личный кабинет для родителей и учеников." />
+    <meta name="author" content="Kids Academy Сочи" />
+    <meta name="keywords" content="детский сад, развивающий центр, Сочи, образование детей, Kids Academy" />
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#0891b2" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Kids Academy" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-TileColor" content="#0891b2" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    
+    <!-- Favicon & Icons -->
+    <link rel="icon" type="image/png" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0891b2" />
+    
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
-
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="Kids Academy Сочи" />
+    <meta property="og:title" content="Kids Academy Сочи — Детский образовательный центр" />
+    <meta property="og:description" content="Развивающие программы для детей от 3 до 14 лет в Сочи" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:url" content="https://kidsochi.lovable.app" />
+    
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@Lovable" />
-    <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta name="twitter:title" content="Kids Academy Сочи" />
+    <meta name="twitter:description" content="Детский образовательный центр в Сочи" />
+    <meta name="twitter:image" content="/og-image.png" />
+    
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "EducationalOrganization",
+      "name": "Kids Academy Сочи",
+      "description": "Детский образовательный центр в Сочи",
+      "url": "https://kidsochi.lovable.app",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Сочи",
+        "addressCountry": "RU"
+      },
+      "telephone": "+7 (862) 123-45-67"
+    }
+    </script>
+    
+    <!-- Preconnect for fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   </head>
 
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="padding: 2rem; text-align: center; font-family: sans-serif;">
+        <h1>Kids Academy Сочи</h1>
+        <p>Для работы приложения необходимо включить JavaScript в настройках браузера.</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
