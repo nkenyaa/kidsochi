@@ -489,6 +489,60 @@ export type Database = {
         }
         Relationships: []
       }
+      notification_preferences: {
+        Row: {
+          albums_enabled: boolean
+          chat_enabled: boolean
+          created_at: string
+          email_enabled: boolean
+          homework_enabled: boolean
+          id: string
+          news_enabled: boolean
+          push_enabled: boolean
+          quiet_hours_enabled: boolean
+          quiet_hours_end: string | null
+          quiet_hours_start: string | null
+          schedule_enabled: boolean
+          sms_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          albums_enabled?: boolean
+          chat_enabled?: boolean
+          created_at?: string
+          email_enabled?: boolean
+          homework_enabled?: boolean
+          id?: string
+          news_enabled?: boolean
+          push_enabled?: boolean
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          schedule_enabled?: boolean
+          sms_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          albums_enabled?: boolean
+          chat_enabled?: boolean
+          created_at?: string
+          email_enabled?: boolean
+          homework_enabled?: boolean
+          id?: string
+          news_enabled?: boolean
+          push_enabled?: boolean
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          schedule_enabled?: boolean
+          sms_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string | null
