@@ -13,7 +13,7 @@ import { useTranslation } from '@/i18n';
 import { mockPrograms, mockNews, features, testimonials, keyDirections, advantages } from '@/data/mock';
 import type { AccentColor } from '@/types';
 import heroImage from '@/assets/hero-kids.jpg';
-import decorativeShapesSmall from '@/assets/decorative-shapes-small.png';
+import decorativeShapesSmall from '@/assets/decorative-shapes-small.webp';
 
 const iconMap = { Users, Sparkles, Heart, Shield, GraduationCap, Baby, Languages, Palette, Sun };
 
