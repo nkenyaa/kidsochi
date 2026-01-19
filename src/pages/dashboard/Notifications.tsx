@@ -3,16 +3,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Bell, Check, CheckCheck, Trash2, Settings,
-  BookOpen, Calendar, MessageCircle, Image, Megaphone, Star
+  BookOpen, Calendar, MessageCircle, Image, Megaphone, Star, Loader2
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { Chip } from '@/components/ui/chip';
-import { useTranslation } from '@/i18n';
-import { mockNotifications, formatRelativeTime, notificationTypeLabels } from '@/data/dashboard-mock';
-import type { Notification, NotificationType } from '@/types';
+import { useRealtimeNotifications, Notification } from '@/hooks/use-realtime-notifications';
 
-const notificationIcons: Record<NotificationType, typeof Bell> = {
+type NotificationType = 'homework_new' | 'homework_graded' | 'schedule_change' | 'message_new' | 'news_published' | 'album_new' | 'announcement' | 'info';
+
+const notificationIcons: Record<string, typeof Bell> = {
   homework_new: BookOpen,
   homework_graded: Star,
   schedule_change: Calendar,
@@ -20,31 +20,43 @@ const notificationIcons: Record<NotificationType, typeof Bell> = {
   news_published: Megaphone,
   album_new: Image,
   announcement: Megaphone,
+  info: Bell,
+};
+
+const notificationTypeLabels: Record<string, { label: string; color: string }> = {
+  homework_new: { label: 'Новое задание', color: 'pink' },
+  homework_graded: { label: 'Оценка', color: 'yellow' },
+  schedule_change: { label: 'Расписание', color: 'cyan' },
+  message_new: { label: 'Сообщение', color: 'green' },
+  news_published: { label: 'Новости', color: 'purple' },
+  album_new: { label: 'Фото', color: 'green' },
+  announcement: { label: 'Объявление', color: 'purple' },
+  info: { label: 'Инфо', color: 'cyan' },
+};
+
+const formatRelativeTime = (dateStr: string): string => {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return 'только что';
+  if (diffMins < 60) return `${diffMins} мин назад`;
+  if (diffHours < 24) return `${diffHours} ч назад`;
+  if (diffDays < 7) return `${diffDays} дн назад`;
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 };
 
 const Notifications = () => {
-  const { t } = useTranslation();
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState(mockNotifications);
+  const { notifications, unreadCount, loading, markAsRead, markAllAsRead } = useRealtimeNotifications();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   const filteredNotifications = filter === 'unread' 
-    ? notifications.filter(n => !n.isRead)
+    ? notifications.filter(n => !n.is_read)
     : notifications;
-
-  const unreadCount = notifications.filter(n => !n.isRead).length;
-
-  const markAsRead = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
-  };
-
-  const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-  };
-
-  const deleteNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
 
   const getNotificationLink = (notification: Notification): string => {
     switch (notification.type) {
@@ -56,7 +68,7 @@ const Notifications = () => {
       case 'message_new':
         return '/chat';
       case 'album_new':
-        return '/gallery';
+        return '/albums';
       case 'news_published':
       case 'announcement':
         return '/news';
@@ -67,19 +79,27 @@ const Notifications = () => {
 
   // Group notifications by date
   const groupedNotifications = filteredNotifications.reduce((groups, notification) => {
-    const date = notification.createdAt.toDateString();
+    const date = new Date(notification.created_at).toDateString();
     const today = new Date().toDateString();
     const yesterday = new Date(Date.now() - 86400000).toDateString();
     
     let groupLabel: string;
     if (date === today) groupLabel = 'Сегодня';
     else if (date === yesterday) groupLabel = 'Вчера';
-    else groupLabel = notification.createdAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    else groupLabel = new Date(notification.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     
     if (!groups[groupLabel]) groups[groupLabel] = [];
     groups[groupLabel].push(notification);
     return groups;
   }, {} as Record<string, Notification[]>);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-accent-cyan" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -144,7 +164,7 @@ const Notifications = () => {
                 <div className="space-y-2">
                   <AnimatePresence mode="popLayout">
                     {items.map((notification) => {
-                      const typeInfo = notificationTypeLabels[notification.type] || { label: 'Уведомление', color: 'muted' };
+                      const typeInfo = notificationTypeLabels[notification.type] || { label: 'Уведомление', color: 'cyan' };
                       const Icon = notificationIcons[notification.type] || Bell;
                       
                       return (
@@ -156,7 +176,7 @@ const Notifications = () => {
                           exit={{ opacity: 0, x: 20, height: 0 }}
                         >
                           <GlassCard 
-                            className={`p-4 ${!notification.isRead ? 'border-l-4 border-l-accent-cyan' : ''}`}
+                            className={`p-4 cursor-pointer ${!notification.is_read ? 'border-l-4 border-l-accent-cyan' : ''}`}
                             onClick={() => {
                               markAsRead(notification.id);
                               navigate(getNotificationLink(notification));
@@ -170,18 +190,20 @@ const Notifications = () => {
                                 <div className="flex items-center gap-2 mb-1">
                                   <Chip variant={typeInfo.color as any} size="sm">{typeInfo.label}</Chip>
                                   <span className="text-xs text-muted-foreground">
-                                    {formatRelativeTime(notification.createdAt)}
+                                    {formatRelativeTime(notification.created_at)}
                                   </span>
                                 </div>
-                                <p className={`font-medium ${notification.isRead ? 'text-muted-foreground' : 'text-foreground'}`}>
+                                <p className={`font-medium ${notification.is_read ? 'text-muted-foreground' : 'text-foreground'}`}>
                                   {notification.title}
                                 </p>
-                                <p className="text-sm text-muted-foreground line-clamp-2 mt-0.5">
-                                  {notification.body}
-                                </p>
+                                {notification.body && (
+                                  <p className="text-sm text-muted-foreground line-clamp-2 mt-0.5">
+                                    {notification.body}
+                                  </p>
+                                )}
                               </div>
                               <div className="flex items-center gap-1">
-                                {!notification.isRead && (
+                                {!notification.is_read && (
                                   <button 
                                     onClick={(e) => { e.stopPropagation(); markAsRead(notification.id); }}
                                     className="p-2 rounded-lg hover:bg-secondary transition-colors"
@@ -190,13 +212,6 @@ const Notifications = () => {
                                     <Check className="w-4 h-4 text-accent-green" />
                                   </button>
                                 )}
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); deleteNotification(notification.id); }}
-                                  className="p-2 rounded-lg hover:bg-secondary transition-colors"
-                                  title="Удалить"
-                                >
-                                  <Trash2 className="w-4 h-4 text-muted-foreground hover:text-destructive" />
-                                </button>
                               </div>
                             </div>
                           </GlassCard>
