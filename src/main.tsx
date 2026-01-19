@@ -19,8 +19,13 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-// Defer service worker registration and analytics
+// Defer non-critical tasks
 deferNonCritical(() => {
+  // Initialize Web Vitals monitoring
+  import('./lib/web-vitals').then(({ initWebVitals }) => {
+    initWebVitals();
+  });
+
   // Preload likely next pages after initial render
   const prefetchRoutes = ['/programs', '/apply', '/contacts'];
   prefetchRoutes.forEach(route => {
