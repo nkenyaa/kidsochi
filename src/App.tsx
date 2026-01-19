@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -5,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ProtectedRoute, GuestRoute, PublicRoute } from "./components/auth/ProtectedRoute";
+import { ErrorBoundary } from "./components/error/ErrorBoundary";
+import { PageSkeleton } from "./components/ui/loading-skeleton";
 
 // Guest/Public Pages
 import Index from "./pages/Index";
@@ -16,6 +19,8 @@ import Apply from "./pages/Apply";
 import Auth from "./pages/Auth";
 import Unauthorized from "./pages/Unauthorized";
 import NotFound from "./pages/NotFound";
+import About from "./pages/About";
+import Install from "./pages/Install";
 
 // Onboarding
 import ParentOnboarding from "./pages/onboarding/ParentOnboarding";
@@ -23,57 +28,66 @@ import StudentOnboarding from "./pages/onboarding/StudentOnboarding";
 import TeacherOnboarding from "./pages/onboarding/TeacherOnboarding";
 import AdminOnboarding from "./pages/onboarding/AdminOnboarding";
 
-// Dashboard Pages (Parent/Student)
-import Dashboard from "./pages/dashboard/Dashboard";
-import Schedule from "./pages/dashboard/Schedule";
-import Homework from "./pages/dashboard/Homework";
-import Chat from "./pages/dashboard/Chat";
-import Profile from "./pages/dashboard/Profile";
-import Notifications from "./pages/dashboard/Notifications";
-import NotificationSettings from "./pages/dashboard/NotificationSettings";
-import DashboardAlbums from "./pages/dashboard/Albums";
-import Progress from "./pages/dashboard/Progress";
+// Dashboard Pages (Parent/Student) - lazy loaded
+const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
+const Schedule = lazy(() => import("./pages/dashboard/Schedule"));
+const Homework = lazy(() => import("./pages/dashboard/Homework"));
+const Chat = lazy(() => import("./pages/dashboard/Chat"));
+const Profile = lazy(() => import("./pages/dashboard/Profile"));
+const Notifications = lazy(() => import("./pages/dashboard/Notifications"));
+const NotificationSettings = lazy(() => import("./pages/dashboard/NotificationSettings"));
+const DashboardAlbums = lazy(() => import("./pages/dashboard/Albums"));
+const Progress = lazy(() => import("./pages/dashboard/Progress"));
+const Concierge = lazy(() => import("./pages/dashboard/Concierge"));
 
-// Teacher Pages
-import TeacherAlbums from "./pages/teacher/Albums";
+// Teacher Pages - lazy loaded
+const TeacherAlbums = lazy(() => import("./pages/teacher/Albums"));
+const TeacherClasses = lazy(() => import("./pages/teacher/Classes"));
+const TeacherSchedule = lazy(() => import("./pages/teacher/Schedule"));
+const TeacherHomework = lazy(() => import("./pages/teacher/Homework"));
+const TeacherChats = lazy(() => import("./pages/teacher/Chats"));
+const TeacherContent = lazy(() => import("./pages/teacher/Content"));
 
-// Teacher Pages
-import TeacherClasses from "./pages/teacher/Classes";
-import TeacherSchedule from "./pages/teacher/Schedule";
-import TeacherHomework from "./pages/teacher/Homework";
-import TeacherChats from "./pages/teacher/Chats";
-import TeacherContent from "./pages/teacher/Content";
+// Admin Pages - lazy loaded
+const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
+const AdminUsers = lazy(() => import("./pages/admin/Users"));
+const AdminBranches = lazy(() => import("./pages/admin/Branches"));
+const AdminNews = lazy(() => import("./pages/admin/News"));
+const AdminSchedule = lazy(() => import("./pages/admin/Schedule"));
+const AdminAlbums = lazy(() => import("./pages/admin/Albums"));
+const AdminFAQ = lazy(() => import("./pages/admin/FAQ"));
+const AdminNotifications = lazy(() => import("./pages/admin/Notifications"));
+const AdminConsents = lazy(() => import("./pages/admin/Consents"));
+const AdminAudit = lazy(() => import("./pages/admin/Audit"));
 
-// Admin Pages
-import AdminDashboard from "./pages/admin/Dashboard";
-import AdminUsers from "./pages/admin/Users";
-import AdminBranches from "./pages/admin/Branches";
-import AdminNews from "./pages/admin/News";
-import AdminSchedule from "./pages/admin/Schedule";
-import AdminAlbums from "./pages/admin/Albums";
-import AdminFAQ from "./pages/admin/FAQ";
-import AdminNotifications from "./pages/admin/Notifications";
+// Guest Concierge
+const GuestConcierge = lazy(() => import("./pages/GuestConcierge"));
 
 const queryClient = new QueryClient();
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter>
-          <Routes>
-            {/* Public Routes - accessible to everyone */}
-            <Route path="/" element={<PublicRoute><Index /></PublicRoute>} />
-            <Route path="/programs" element={<PublicRoute><Programs /></PublicRoute>} />
-            <Route path="/programs/:slug" element={<PublicRoute><Programs /></PublicRoute>} />
-            <Route path="/news" element={<PublicRoute><News /></PublicRoute>} />
-            <Route path="/news/:slug" element={<PublicRoute><News /></PublicRoute>} />
-            <Route path="/gallery" element={<PublicRoute><Gallery /></PublicRoute>} />
-            <Route path="/contacts" element={<PublicRoute><Contacts /></PublicRoute>} />
-            <Route path="/apply" element={<PublicRoute><Apply /></PublicRoute>} />
-            <Route path="/unauthorized" element={<Unauthorized />} />
+  <ErrorBoundary>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <BrowserRouter>
+            <Suspense fallback={<PageSkeleton />}>
+              <Routes>
+                {/* Public Routes - accessible to everyone */}
+                <Route path="/" element={<PublicRoute><Index /></PublicRoute>} />
+                <Route path="/programs" element={<PublicRoute><Programs /></PublicRoute>} />
+                <Route path="/programs/:slug" element={<PublicRoute><Programs /></PublicRoute>} />
+                <Route path="/news" element={<PublicRoute><News /></PublicRoute>} />
+                <Route path="/news/:slug" element={<PublicRoute><News /></PublicRoute>} />
+                <Route path="/gallery" element={<PublicRoute><Gallery /></PublicRoute>} />
+                <Route path="/contacts" element={<PublicRoute><Contacts /></PublicRoute>} />
+                <Route path="/apply" element={<PublicRoute><Apply /></PublicRoute>} />
+                <Route path="/about" element={<PublicRoute><About /></PublicRoute>} />
+                <Route path="/install" element={<PublicRoute><Install /></PublicRoute>} />
+                <Route path="/concierge" element={<PublicRoute><GuestConcierge /></PublicRoute>} />
+                <Route path="/unauthorized" element={<Unauthorized />} />
 
             {/* Auth Route - only for guests */}
             <Route path="/auth" element={<GuestRoute><Auth /></GuestRoute>} />
@@ -222,14 +236,33 @@ const App = () => (
                 <AdminNotifications />
               </ProtectedRoute>
             } />
+            <Route path="/admin/consents" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminConsents />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/audit" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminAudit />
+              </ProtectedRoute>
+            } />
+
+            {/* User Concierge */}
+            <Route path="/assistant" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Concierge />
+              </ProtectedRoute>
+            } />
 
             {/* Catch-all */}
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
-    </AuthProvider>
-  </QueryClientProvider>
+            </Suspense>
+          </BrowserRouter>
+        </TooltipProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  </ErrorBoundary>
 );
 
 export default App;
