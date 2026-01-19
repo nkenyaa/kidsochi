@@ -9,24 +9,24 @@ import { ProtectedRoute, GuestRoute, PublicRoute } from "./components/auth/Prote
 import { ErrorBoundary } from "./components/error/ErrorBoundary";
 import { PageSkeleton } from "./components/ui/loading-skeleton";
 
-// Guest/Public Pages
+// Guest/Public Pages - Keep Index eagerly loaded for LCP, lazy load others
 import Index from "./pages/Index";
-import Programs from "./pages/Programs";
-import News from "./pages/News";
-import Gallery from "./pages/Gallery";
-import Contacts from "./pages/Contacts";
-import Apply from "./pages/Apply";
-import Auth from "./pages/Auth";
-import Unauthorized from "./pages/Unauthorized";
-import NotFound from "./pages/NotFound";
-import About from "./pages/About";
-import Install from "./pages/Install";
+const Programs = lazy(() => import("./pages/Programs"));
+const News = lazy(() => import("./pages/News"));
+const Gallery = lazy(() => import("./pages/Gallery"));
+const Contacts = lazy(() => import("./pages/Contacts"));
+const Apply = lazy(() => import("./pages/Apply"));
+const Auth = lazy(() => import("./pages/Auth"));
+const Unauthorized = lazy(() => import("./pages/Unauthorized"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const About = lazy(() => import("./pages/About"));
+const Install = lazy(() => import("./pages/Install"));
 
-// Onboarding
-import ParentOnboarding from "./pages/onboarding/ParentOnboarding";
-import StudentOnboarding from "./pages/onboarding/StudentOnboarding";
-import TeacherOnboarding from "./pages/onboarding/TeacherOnboarding";
-import AdminOnboarding from "./pages/onboarding/AdminOnboarding";
+// Onboarding - lazy loaded
+const ParentOnboarding = lazy(() => import("./pages/onboarding/ParentOnboarding"));
+const StudentOnboarding = lazy(() => import("./pages/onboarding/StudentOnboarding"));
+const TeacherOnboarding = lazy(() => import("./pages/onboarding/TeacherOnboarding"));
+const AdminOnboarding = lazy(() => import("./pages/onboarding/AdminOnboarding"));
 
 // Dashboard Pages (Parent/Student) - lazy loaded
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
