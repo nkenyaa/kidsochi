@@ -3,15 +3,25 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "./contexts/AuthContext";
+import { ProtectedRoute, GuestRoute, PublicRoute } from "./components/auth/ProtectedRoute";
 
-// Guest Pages
+// Guest/Public Pages
 import Index from "./pages/Index";
 import Programs from "./pages/Programs";
 import News from "./pages/News";
 import Gallery from "./pages/Gallery";
 import Contacts from "./pages/Contacts";
 import Apply from "./pages/Apply";
-import Login from "./pages/Login";
+import Auth from "./pages/Auth";
+import Unauthorized from "./pages/Unauthorized";
+import NotFound from "./pages/NotFound";
+
+// Onboarding
+import ParentOnboarding from "./pages/onboarding/ParentOnboarding";
+import StudentOnboarding from "./pages/onboarding/StudentOnboarding";
+import TeacherOnboarding from "./pages/onboarding/TeacherOnboarding";
+import AdminOnboarding from "./pages/onboarding/AdminOnboarding";
 
 // Dashboard Pages (Parent/Student)
 import Dashboard from "./pages/dashboard/Dashboard";
@@ -37,57 +47,155 @@ import AdminAlbums from "./pages/admin/Albums";
 import AdminFAQ from "./pages/admin/FAQ";
 import AdminNotifications from "./pages/admin/Notifications";
 
-import NotFound from "./pages/NotFound";
-
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          {/* Guest Routes */}
-          <Route path="/" element={<Index />} />
-          <Route path="/programs" element={<Programs />} />
-          <Route path="/programs/:slug" element={<Programs />} />
-          <Route path="/news" element={<News />} />
-          <Route path="/news/:slug" element={<News />} />
-          <Route path="/gallery" element={<Gallery />} />
-          <Route path="/contacts" element={<Contacts />} />
-          <Route path="/apply" element={<Apply />} />
-          <Route path="/login" element={<Login />} />
+    <AuthProvider>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            {/* Public Routes - accessible to everyone */}
+            <Route path="/" element={<PublicRoute><Index /></PublicRoute>} />
+            <Route path="/programs" element={<PublicRoute><Programs /></PublicRoute>} />
+            <Route path="/programs/:slug" element={<PublicRoute><Programs /></PublicRoute>} />
+            <Route path="/news" element={<PublicRoute><News /></PublicRoute>} />
+            <Route path="/news/:slug" element={<PublicRoute><News /></PublicRoute>} />
+            <Route path="/gallery" element={<PublicRoute><Gallery /></PublicRoute>} />
+            <Route path="/contacts" element={<PublicRoute><Contacts /></PublicRoute>} />
+            <Route path="/apply" element={<PublicRoute><Apply /></PublicRoute>} />
+            <Route path="/unauthorized" element={<Unauthorized />} />
 
-          {/* Dashboard Routes (Parent/Student) */}
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/schedule" element={<Schedule />} />
-          <Route path="/homework" element={<Homework />} />
-          <Route path="/chat" element={<Chat />} />
-          <Route path="/profile" element={<Profile />} />
+            {/* Auth Route - only for guests */}
+            <Route path="/auth" element={<GuestRoute><Auth /></GuestRoute>} />
+            <Route path="/login" element={<GuestRoute><Auth /></GuestRoute>} />
 
-          {/* Teacher Routes */}
-          <Route path="/teacher/classes" element={<TeacherClasses />} />
-          <Route path="/teacher/schedule" element={<TeacherSchedule />} />
-          <Route path="/teacher/homework" element={<TeacherHomework />} />
-          <Route path="/teacher/chats" element={<TeacherChats />} />
-          <Route path="/teacher/content" element={<TeacherContent />} />
+            {/* Onboarding Routes - auth required, no onboarding check */}
+            <Route path="/onboarding/parent" element={
+              <ProtectedRoute allowedRoles={['parent']} requireOnboarding={false}>
+                <ParentOnboarding />
+              </ProtectedRoute>
+            } />
+            <Route path="/onboarding/student" element={
+              <ProtectedRoute allowedRoles={['student']} requireOnboarding={false}>
+                <StudentOnboarding />
+              </ProtectedRoute>
+            } />
+            <Route path="/onboarding/teacher" element={
+              <ProtectedRoute allowedRoles={['teacher']} requireOnboarding={false}>
+                <TeacherOnboarding />
+              </ProtectedRoute>
+            } />
+            <Route path="/onboarding/admin" element={
+              <ProtectedRoute allowedRoles={['admin']} requireOnboarding={false}>
+                <AdminOnboarding />
+              </ProtectedRoute>
+            } />
 
-          {/* Admin Routes */}
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/admin/users" element={<AdminUsers />} />
-          <Route path="/admin/branches" element={<AdminBranches />} />
-          <Route path="/admin/news" element={<AdminNews />} />
-          <Route path="/admin/schedule" element={<AdminSchedule />} />
-          <Route path="/admin/albums" element={<AdminAlbums />} />
-          <Route path="/admin/faq" element={<AdminFAQ />} />
-          <Route path="/admin/notifications" element={<AdminNotifications />} />
+            {/* Dashboard Routes (Parent/Student) */}
+            <Route path="/dashboard" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Dashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/schedule" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Schedule />
+              </ProtectedRoute>
+            } />
+            <Route path="/homework" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Homework />
+              </ProtectedRoute>
+            } />
+            <Route path="/chat" element={
+              <ProtectedRoute allowedRoles={['parent', 'student', 'teacher']}>
+                <Chat />
+              </ProtectedRoute>
+            } />
+            <Route path="/profile" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Profile />
+              </ProtectedRoute>
+            } />
 
-          {/* Catch-all */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
+            {/* Teacher Routes */}
+            <Route path="/teacher/classes" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherClasses />
+              </ProtectedRoute>
+            } />
+            <Route path="/teacher/schedule" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherSchedule />
+              </ProtectedRoute>
+            } />
+            <Route path="/teacher/homework" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherHomework />
+              </ProtectedRoute>
+            } />
+            <Route path="/teacher/chats" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherChats />
+              </ProtectedRoute>
+            } />
+            <Route path="/teacher/content" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherContent />
+              </ProtectedRoute>
+            } />
+
+            {/* Admin Routes */}
+            <Route path="/admin" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/users" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminUsers />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/branches" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminBranches />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/news" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminNews />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/schedule" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminSchedule />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/albums" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminAlbums />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/faq" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminFAQ />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/notifications" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminNotifications />
+              </ProtectedRoute>
+            } />
+
+            {/* Catch-all */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </AuthProvider>
   </QueryClientProvider>
 );
 
