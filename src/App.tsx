@@ -31,6 +31,11 @@ import Chat from "./pages/dashboard/Chat";
 import Profile from "./pages/dashboard/Profile";
 import Notifications from "./pages/dashboard/Notifications";
 import NotificationSettings from "./pages/dashboard/NotificationSettings";
+import DashboardAlbums from "./pages/dashboard/Albums";
+import Progress from "./pages/dashboard/Progress";
+
+// Teacher Pages
+import TeacherAlbums from "./pages/teacher/Albums";
 
 // Teacher Pages
 import TeacherClasses from "./pages/teacher/Classes";
@@ -133,8 +138,23 @@ const App = () => (
               </ProtectedRoute>
             } />
             <Route path="/gallery/:albumId" element={<PublicRoute><Gallery /></PublicRoute>} />
+            <Route path="/albums" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <DashboardAlbums />
+              </ProtectedRoute>
+            } />
+            <Route path="/progress" element={
+              <ProtectedRoute allowedRoles={['parent', 'student']}>
+                <Progress />
+              </ProtectedRoute>
+            } />
 
             {/* Teacher Routes */}
+            <Route path="/teacher/albums" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherAlbums />
+              </ProtectedRoute>
+            } />
             <Route path="/teacher/classes" element={
               <ProtectedRoute allowedRoles={['teacher']}>
                 <TeacherClasses />
