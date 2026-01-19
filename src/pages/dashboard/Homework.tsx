@@ -1,20 +1,161 @@
+import React, { useState, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Filter, CheckCircle2, Clock, Circle, Send, BookOpen } from 'lucide-react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
-import { EmptyState } from '@/components/ui/empty-states';
+import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
-import { BookOpen } from 'lucide-react';
+import { HomeworkCard, HomeworkDetails } from '@/components/homework';
+import { 
+  homeworkStore, 
+  type ExtendedHomework, 
+  type HomeworkProgressStatus 
+} from '@/data/homework-store';
+
+const statusFilters: { id: HomeworkProgressStatus | 'all'; label: string; icon: React.ElementType }[] = [
+  { id: 'all', label: 'Все', icon: BookOpen },
+  { id: 'not_started', label: 'Не начато', icon: Circle },
+  { id: 'in_progress', label: 'В работе', icon: Clock },
+  { id: 'submitted', label: 'Сдано', icon: Send },
+  { id: 'graded', label: 'Проверено', icon: CheckCircle2 },
+];
 
 const Homework = () => {
   const { t } = useTranslation();
+  const [selectedFilter, setSelectedFilter] = useState<HomeworkProgressStatus | 'all'>('all');
+  const [selectedHomework, setSelectedHomework] = useState<ExtendedHomework | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  
+  // Mock current student
+  const studentId = 'student-1';
+  const studentName = 'Маша Иванова';
+  
+  // Get homework with progress status
+  const homeworkList = useMemo(() => {
+    const list = homeworkStore.getHomework('group-3');
+    return list.map(hw => ({
+      ...hw,
+      progressStatus: homeworkStore.getProgressStatus(hw.id, studentId),
+    }));
+  }, [refreshKey]);
+  
+  // Filter homework
+  const filteredHomework = useMemo(() => {
+    if (selectedFilter === 'all') return homeworkList;
+    return homeworkList.filter(hw => hw.progressStatus === selectedFilter);
+  }, [homeworkList, selectedFilter]);
+  
+  // Group by status for counts
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: homeworkList.length };
+    homeworkList.forEach(hw => {
+      counts[hw.progressStatus] = (counts[hw.progressStatus] || 0) + 1;
+    });
+    return counts;
+  }, [homeworkList]);
+  
+  const handleSubmissionChange = () => {
+    setRefreshKey(k => k + 1);
+  };
+  
+  if (selectedHomework) {
+    return (
+      <HomeworkDetails
+        homework={selectedHomework}
+        studentId={studentId}
+        studentName={studentName}
+        onBack={() => setSelectedHomework(null)}
+        onSubmissionChange={handleSubmissionChange}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-background pb-20">
-      <header className="glass-strong safe-top px-4 py-4">
-        <h1 className="font-display text-xl font-bold">{t('nav.homework')}</h1>
+    <div className="min-h-screen bg-background pb-24">
+      {/* Header */}
+      <header className="glass-strong safe-top sticky top-0 z-40">
+        <div className="px-4 py-4">
+          <h1 className="font-display text-xl font-bold">{t('nav.homework')}</h1>
+        </div>
+        
+        {/* Status filters */}
+        <div className="px-4 pb-3 overflow-x-auto scrollbar-hide">
+          <div className="flex gap-2">
+            {statusFilters.map((filter) => {
+              const Icon = filter.icon;
+              const isActive = selectedFilter === filter.id;
+              const count = statusCounts[filter.id] || 0;
+              
+              return (
+                <button
+                  key={filter.id}
+                  onClick={() => setSelectedFilter(filter.id)}
+                  className={cn(
+                    'relative flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all',
+                    isActive 
+                      ? 'bg-primary text-primary-foreground' 
+                      : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                  )}
+                >
+                  <Icon className="w-4 h-4" />
+                  {filter.label}
+                  {count > 0 && (
+                    <span className={cn(
+                      'ml-1 px-1.5 py-0.5 rounded-full text-xs',
+                      isActive ? 'bg-primary-foreground/20' : 'bg-muted-foreground/20'
+                    )}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </header>
-      <main className="p-4">
-        <EmptyState icon={BookOpen} title={t('empty.noHomework')} />
+      
+      {/* Main content */}
+      <main className="p-4 space-y-3">
+        <AnimatePresence mode="popLayout">
+          {filteredHomework.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex flex-col items-center justify-center py-16 text-center"
+            >
+              <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-4">
+                <BookOpen className="w-10 h-10 text-muted-foreground" />
+              </div>
+              <h3 className="font-semibold text-lg mb-1">Нет заданий</h3>
+              <p className="text-sm text-muted-foreground max-w-[250px]">
+                {selectedFilter === 'all' 
+                  ? 'Домашних заданий пока нет. Отдыхайте!'
+                  : 'Нет заданий с таким статусом'}
+              </p>
+            </motion.div>
+          ) : (
+            filteredHomework.map((homework, index) => (
+              <motion.div
+                key={homework.id}
+                layout
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ delay: index * 0.05 }}
+              >
+                <HomeworkCard
+                  homework={homework}
+                  progressStatus={homework.progressStatus}
+                  onClick={() => setSelectedHomework(homework)}
+                />
+              </motion.div>
+            ))
+          )}
+        </AnimatePresence>
       </main>
+      
       <GlassBottomNav />
     </div>
   );
 };
+
 export default Homework;
