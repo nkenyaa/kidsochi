@@ -30,9 +30,9 @@ const Footer: React.FC<FooterProps> = ({ className }) => {
 
           {/* Programs */}
           <div>
-            <h4 className="font-display font-semibold text-foreground mb-4">
+            <p className="font-display font-semibold text-foreground mb-4">
               {t('footer.programs')}
-            </h4>
+            </p>
             <ul className="space-y-2">
               <li>
                 <a href="/programs/early-development" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -59,9 +59,9 @@ const Footer: React.FC<FooterProps> = ({ className }) => {
 
           {/* About */}
           <div>
-            <h4 className="font-display font-semibold text-foreground mb-4">
+            <p className="font-display font-semibold text-foreground mb-4">
               {t('footer.about')}
-            </h4>
+            </p>
             <ul className="space-y-2">
               <li>
                 <a href="/about" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -88,9 +88,9 @@ const Footer: React.FC<FooterProps> = ({ className }) => {
 
           {/* Contacts */}
           <div>
-            <h4 className="font-display font-semibold text-foreground mb-4">
+            <p className="font-display font-semibold text-foreground mb-4">
               {t('footer.contacts')}
-            </h4>
+            </p>
             <ul className="space-y-2">
               <li className="text-sm text-muted-foreground">
                 +7 (495) 123-45-67
