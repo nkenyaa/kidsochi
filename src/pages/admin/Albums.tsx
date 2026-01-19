@@ -179,6 +179,8 @@ const AdminAlbums = () => {
                         <img
                           src={album.coverImage}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -245,6 +247,8 @@ const AdminAlbums = () => {
                   <img
                     src={photo.thumbnailUrl}
                     alt={photo.caption || ''}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
 
