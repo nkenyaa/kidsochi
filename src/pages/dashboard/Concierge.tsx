@@ -12,6 +12,7 @@ import {
   type ConciergeMessage,
   type ConciergeAction,
 } from '@/data/concierge-store';
+import { sendMessageToAI, createConciergeMessage } from '@/services/ai-concierge';
 
 const DashboardConcierge = () => {
   const navigate = useNavigate();
@@ -25,7 +26,7 @@ const DashboardConcierge = () => {
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
-  // Get mock context
+  // Get user context for AI
   const userContext = conciergeStore.getMockUserContext();
 
   const scrollToBottom = useCallback(() => {
@@ -50,15 +51,30 @@ const DashboardConcierge = () => {
       setInput('');
       setIsTyping(true);
 
-      // Simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      try {
+        // Build conversation history for AI
+        const conversationHistory = messages
+          .filter(m => !m.isLoading)
+          .map(m => ({ role: m.role, content: m.content }));
+        
+        // Add current user message
+        conversationHistory.push({ role: 'user', content: text });
 
-      // Get contextual response
-      const response = conciergeStore.processMessage(text, userContext);
-      setIsTyping(false);
-      setMessages((prev) => [...prev, response]);
+        // Call real AI
+        const response = await sendMessageToAI(conversationHistory, userContext);
+        const aiMessage = createConciergeMessage(response);
+        
+        setMessages((prev) => [...prev, aiMessage]);
+      } catch (error) {
+        console.error('AI error:', error);
+        // Fallback to local response
+        const fallbackResponse = conciergeStore.processMessage(text, userContext);
+        setMessages((prev) => [...prev, fallbackResponse]);
+      } finally {
+        setIsTyping(false);
+      }
     },
-    [userContext]
+    [messages, userContext]
   );
 
   const handleActionClick = (action: ConciergeAction) => {

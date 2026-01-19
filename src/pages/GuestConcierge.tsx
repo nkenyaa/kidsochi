@@ -11,6 +11,7 @@ import {
   type ConciergeMessage,
   type ConciergeAction,
 } from '@/data/concierge-store';
+import { sendMessageToAI, createConciergeMessage } from '@/services/ai-concierge';
 
 interface GuestConciergeProps {
   isOpen?: boolean;
@@ -54,15 +55,30 @@ const GuestConcierge: React.FC<GuestConciergeProps> = ({
       setInput('');
       setIsTyping(true);
 
-      // Simulate processing delay (ready for real API)
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      try {
+        // Build conversation history for AI
+        const conversationHistory = messages
+          .filter(m => !m.isLoading)
+          .map(m => ({ role: m.role, content: m.content }));
+        
+        // Add current user message
+        conversationHistory.push({ role: 'user', content: text });
 
-      // Get response
-      const response = conciergeStore.processMessage(text);
-      setIsTyping(false);
-      setMessages((prev) => [...prev, response]);
+        // Call real AI (guest context - not authenticated)
+        const response = await sendMessageToAI(conversationHistory, { isAuthenticated: false });
+        const aiMessage = createConciergeMessage(response);
+        
+        setMessages((prev) => [...prev, aiMessage]);
+      } catch (error) {
+        console.error('AI error:', error);
+        // Fallback to local response
+        const fallbackResponse = conciergeStore.processMessage(text);
+        setMessages((prev) => [...prev, fallbackResponse]);
+      } finally {
+        setIsTyping(false);
+      }
     },
-    []
+    [messages]
   );
 
   const handleActionClick = (action: ConciergeAction) => {

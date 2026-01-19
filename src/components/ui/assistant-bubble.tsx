@@ -5,6 +5,7 @@ import { MessageCircle, X, Send, Bot } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '@/i18n';
 import { conciergeStore, type ConciergeMessage } from '@/data/concierge-store';
+import { sendMessageToAI, createConciergeMessage } from '@/services/ai-concierge';
 
 interface AssistantBubbleProps {
   className?: string;
@@ -35,8 +36,8 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleSend = async () => {
-    if (!message.trim()) return;
+  const handleSend = React.useCallback(async () => {
+    if (!message.trim() || isTyping) return;
 
     const userMessage: ConciergeMessage = {
       id: `user-${Date.now()}`,
@@ -45,19 +46,32 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
       timestamp: new Date(),
     };
     setMessages((prev) => [...prev, userMessage]);
+    const currentMessage = message;
     setMessage('');
     setIsTyping(true);
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    try {
+      // Build conversation history
+      const conversationHistory = messages
+        .filter(m => !m.isLoading)
+        .map(m => ({ role: m.role, content: m.content }));
+      conversationHistory.push({ role: 'user', content: currentMessage });
 
-    const response = conciergeStore.processMessage(message);
-    setIsTyping(false);
-    setMessages((prev) => [...prev, response]);
-  };
+      // Call real AI
+      const response = await sendMessageToAI(conversationHistory, { isAuthenticated: false });
+      const aiMessage = createConciergeMessage(response);
+      setMessages((prev) => [...prev, aiMessage]);
+    } catch (error) {
+      console.error('AI error:', error);
+      const fallbackResponse = conciergeStore.processMessage(currentMessage);
+      setMessages((prev) => [...prev, fallbackResponse]);
+    } finally {
+      setIsTyping(false);
+    }
+  }, [message, messages, isTyping]);
 
   const handleSuggestionClick = (suggestion: string) => {
     setMessage(suggestion);
-    handleSend();
   };
 
   const handleFullScreen = () => {
@@ -153,7 +167,6 @@ const AssistantBubble: React.FC<AssistantBubbleProps> = ({ className }) => {
                       key={index}
                       onClick={() => {
                         setMessage(suggestion);
-                        setTimeout(() => handleSend(), 100);
                       }}
                       className="block w-full text-left px-4 py-2 rounded-xl text-sm text-foreground bg-secondary/50 hover:bg-secondary transition-colors"
                     >
