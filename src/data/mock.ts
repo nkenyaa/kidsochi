@@ -8,6 +8,7 @@ import type {
   User,
   Photo,
   Application,
+  Student,
 } from '@/types';
 
 // Key Directions for Kids Academy
@@ -777,4 +778,32 @@ export const newsCategories = [
   { id: 'events', label: 'Мероприятия' },
   { id: 'achievements', label: 'Достижения' },
   { id: 'tips', label: 'Советы' },
+];
+
+// Mock children for parent dashboard
+export const mockChildren: Student[] = [
+  {
+    id: 'child-1',
+    email: '',
+    firstName: 'Максим',
+    lastName: 'Иванов',
+    role: 'student',
+    birthDate: new Date('2019-05-15'),
+    groupId: 'group-1',
+    parentIds: ['parent-1'],
+    createdAt: new Date('2024-09-01'),
+    updatedAt: new Date(),
+  },
+  {
+    id: 'child-2',
+    email: '',
+    firstName: 'София',
+    lastName: 'Иванова',
+    role: 'student',
+    birthDate: new Date('2021-03-20'),
+    groupId: 'group-2',
+    parentIds: ['parent-1'],
+    createdAt: new Date('2024-09-01'),
+    updatedAt: new Date(),
+  },
 ];

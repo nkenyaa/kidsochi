@@ -1,94 +1,131 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '@/components/ui/glass-card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
-import type { UserRole } from '@/types';
+import { toast } from 'sonner';
+import { z } from 'zod';
 import { 
-  Users, 
-  GraduationCap, 
-  BookOpen, 
-  Shield, 
-  ChevronRight,
-  Sparkles,
+  Mail, 
+  Lock, 
+  User,
+  Eye,
+  EyeOff,
   ArrowLeft,
+  Loader2,
 } from 'lucide-react';
 
-interface RoleOption {
-  role: UserRole;
-  icon: React.ElementType;
-  title: string;
-  description: string;
-  color: string;
-  gradient: string;
-}
+// Validation schemas
+const emailSchema = z.string().email('Некорректный email адрес');
+const passwordSchema = z.string().min(6, 'Минимум 6 символов');
+const nameSchema = z.string().min(2, 'Минимум 2 символа');
 
-const roleOptions: RoleOption[] = [
-  {
-    role: 'parent',
-    icon: Users,
-    title: 'Родитель',
-    description: 'Следите за успехами ребёнка, расписанием и общайтесь с педагогами',
-    color: 'cyan',
-    gradient: 'from-accent-cyan to-blue-500',
-  },
-  {
-    role: 'student',
-    icon: GraduationCap,
-    title: 'Ученик',
-    description: 'Смотрите расписание, выполняйте задания и отслеживайте достижения',
-    color: 'pink',
-    gradient: 'from-accent-pink to-rose-500',
-  },
-  {
-    role: 'teacher',
-    icon: BookOpen,
-    title: 'Педагог',
-    description: 'Управляйте группами, создавайте задания и общайтесь с родителями',
-    color: 'yellow',
-    gradient: 'from-accent-yellow to-orange-500',
-  },
-  {
-    role: 'admin',
-    icon: Shield,
-    title: 'Администратор',
-    description: 'Полный контроль над системой: пользователи, филиалы, контент',
-    color: 'purple',
-    gradient: 'from-accent-purple to-violet-600',
-  },
-];
+type AuthMode = 'login' | 'signup';
 
 const Auth = () => {
   const navigate = useNavigate();
-  const { login } = useAuth();
-  const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
+  const { signIn, signUp, isAuthenticated, isLoading: authLoading, role } = useAuth();
+  
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const handleRoleSelect = (role: UserRole) => {
-    setSelectedRole(role);
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && !authLoading) {
+      const onboardingRoutes: Record<string, string> = {
+        parent: '/onboarding/parent',
+        student: '/onboarding/student',
+        teacher: '/onboarding/teacher',
+        admin: '/onboarding/admin',
+        guest: '/dashboard',
+      };
+      navigate(onboardingRoutes[role] || '/dashboard');
+    }
+  }, [isAuthenticated, authLoading, role, navigate]);
+
+  const validateForm = (): boolean => {
+    const newErrors: Record<string, string> = {};
+    
+    const emailResult = emailSchema.safeParse(email);
+    if (!emailResult.success) {
+      newErrors.email = emailResult.error.errors[0].message;
+    }
+    
+    const passwordResult = passwordSchema.safeParse(password);
+    if (!passwordResult.success) {
+      newErrors.password = passwordResult.error.errors[0].message;
+    }
+    
+    if (mode === 'signup') {
+      const nameResult = nameSchema.safeParse(fullName);
+      if (!nameResult.success) {
+        newErrors.fullName = nameResult.error.errors[0].message;
+      }
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
-  const handleLogin = async () => {
-    if (!selectedRole) return;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!validateForm()) return;
     
     setIsLoading(true);
+    setErrors({});
     
-    // Simulate login delay
-    await new Promise(resolve => setTimeout(resolve, 800));
-    
-    login(selectedRole);
-    
-    // Navigate to onboarding
-    const onboardingRoutes: Record<UserRole, string> = {
-      guest: '/',
-      parent: '/onboarding/parent',
-      student: '/onboarding/student',
-      teacher: '/onboarding/teacher',
-      admin: '/onboarding/admin',
-    };
-    
-    navigate(onboardingRoutes[selectedRole]);
+    try {
+      if (mode === 'login') {
+        const { error } = await signIn(email, password);
+        if (error) {
+          if (error.message.includes('Invalid login credentials')) {
+            setErrors({ form: 'Неверный email или пароль' });
+          } else if (error.message.includes('Email not confirmed')) {
+            setErrors({ form: 'Email не подтверждён. Проверьте почту.' });
+          } else {
+            setErrors({ form: 'Ошибка входа. Попробуйте позже.' });
+          }
+        } else {
+          toast.success('Добро пожаловать!');
+        }
+      } else {
+        const { error } = await signUp(email, password, fullName);
+        if (error) {
+          if (error.message.includes('already registered')) {
+            setErrors({ form: 'Пользователь с таким email уже существует' });
+          } else {
+            setErrors({ form: 'Ошибка регистрации. Попробуйте позже.' });
+          }
+        } else {
+          toast.success('Регистрация успешна!');
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
+
+  const toggleMode = () => {
+    setMode(prev => prev === 'login' ? 'signup' : 'login');
+    setErrors({});
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background gradient-mesh flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background gradient-mesh flex items-center justify-center p-4">
@@ -101,12 +138,13 @@ const Auth = () => {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-lg relative z-10"
+        className="w-full max-w-md relative z-10"
       >
         {/* Back button */}
         <button
           onClick={() => navigate('/')}
           className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors mb-6"
+          aria-label="Вернуться на главную"
         >
           <ArrowLeft className="w-4 h-4" />
           <span className="text-sm">На главную</span>
@@ -124,112 +162,143 @@ const Auth = () => {
               <span className="text-white font-display font-bold text-3xl">K</span>
             </motion.div>
             <h1 className="font-display text-2xl font-bold text-foreground mb-2">
-              Добро пожаловать
+              {mode === 'login' ? 'Вход в систему' : 'Регистрация'}
             </h1>
             <p className="text-muted-foreground">
-              Выберите роль для входа в систему
+              {mode === 'login' 
+                ? 'Введите ваши данные для входа' 
+                : 'Создайте аккаунт для начала работы'}
             </p>
-            
-            {/* Dev mode badge */}
-            <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent-yellow/10 border border-accent-yellow/30">
-              <Sparkles className="w-4 h-4 text-accent-yellow" />
-              <span className="text-xs font-medium text-accent-yellow">
-                Режим разработки
-              </span>
-            </div>
           </div>
 
-          {/* Role selection */}
-          <div className="space-y-3 mb-8">
-            {roleOptions.map((option, index) => {
-              const Icon = option.icon;
-              const isSelected = selectedRole === option.role;
-
-              return (
-                <motion.button
-                  key={option.role}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  onClick={() => handleRoleSelect(option.role)}
-                  className={`w-full p-4 rounded-2xl border-2 transition-all duration-300 text-left group ${
-                    isSelected
-                      ? `border-accent-${option.color} bg-accent-${option.color}/10`
-                      : 'border-border hover:border-muted-foreground/30 hover:bg-secondary/50'
-                  }`}
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <AnimatePresence mode="wait">
+              {mode === 'signup' && (
+                <motion.div
+                  key="name-field"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2 }}
                 >
-                  <div className="flex items-center gap-4">
-                    <div
-                      className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 ${
-                        isSelected
-                          ? `bg-gradient-to-br ${option.gradient}`
-                          : 'bg-secondary group-hover:bg-muted'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-6 h-6 transition-colors ${
-                          isSelected ? 'text-white' : 'text-muted-foreground'
-                        }`}
+                  <div className="space-y-2">
+                    <Label htmlFor="fullName">Имя и фамилия</Label>
+                    <div className="relative">
+                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Input
+                        id="fullName"
+                        type="text"
+                        placeholder="Иван Иванов"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="pl-10"
+                        aria-invalid={!!errors.fullName}
+                        aria-describedby={errors.fullName ? 'fullName-error' : undefined}
                       />
                     </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-foreground mb-0.5">
-                        {option.title}
-                      </h3>
-                      <p className="text-sm text-muted-foreground line-clamp-1">
-                        {option.description}
+                    {errors.fullName && (
+                      <p id="fullName-error" className="text-sm text-destructive">
+                        {errors.fullName}
                       </p>
-                    </div>
-                    <ChevronRight
-                      className={`w-5 h-5 transition-all ${
-                        isSelected
-                          ? `text-accent-${option.color}`
-                          : 'text-muted-foreground/50 group-hover:text-muted-foreground'
-                      }`}
-                    />
+                    )}
                   </div>
-                </motion.button>
-              );
-            })}
-          </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-          {/* Login button */}
-          <AnimatePresence>
-            {selectedRole && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-              >
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="pl-10"
+                  autoComplete="email"
+                  aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
+                />
+              </div>
+              {errors.email && (
+                <p id="email-error" className="text-sm text-destructive">
+                  {errors.email}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password">Пароль</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pl-10 pr-10"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
+                />
                 <button
-                  onClick={handleLogin}
-                  disabled={isLoading}
-                  className="w-full py-4 rounded-2xl bg-gradient-to-r from-accent-cyan to-accent-pink text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-[1.02] disabled:opacity-70 disabled:hover:scale-100 flex items-center justify-center gap-2"
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
                 >
-                  {isLoading ? (
-                    <>
-                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Вход...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        Войти как {roleOptions.find(r => r.role === selectedRole)?.title.toLowerCase()}
-                      </span>
-                      <ChevronRight className="w-5 h-5" />
-                    </>
-                  )}
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
+              </div>
+              {errors.password && (
+                <p id="password-error" className="text-sm text-destructive">
+                  {errors.password}
+                </p>
+              )}
+            </div>
+
+            {errors.form && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-3 rounded-lg bg-destructive/10 border border-destructive/30"
+              >
+                <p className="text-sm text-destructive text-center">{errors.form}</p>
               </motion.div>
             )}
-          </AnimatePresence>
 
-          {/* Footer */}
-          <p className="text-xs text-center text-muted-foreground mt-6">
-            Это демонстрационный режим. В продакшене будет
-            <br />
-            стандартная авторизация через email и пароль.
-          </p>
+            <Button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-6 rounded-2xl bg-gradient-to-r from-accent-cyan to-accent-pink text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-[1.02] disabled:opacity-70 disabled:hover:scale-100"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  {mode === 'login' ? 'Вход...' : 'Регистрация...'}
+                </>
+              ) : (
+                mode === 'login' ? 'Войти' : 'Зарегистрироваться'
+              )}
+            </Button>
+          </form>
+
+          {/* Toggle mode */}
+          <div className="mt-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              {mode === 'login' ? 'Ещё нет аккаунта?' : 'Уже есть аккаунт?'}
+              <button
+                onClick={toggleMode}
+                className="ml-1 text-primary hover:underline font-medium"
+              >
+                {mode === 'login' ? 'Зарегистрироваться' : 'Войти'}
+              </button>
+            </p>
+          </div>
         </GlassCard>
       </motion.div>
     </div>

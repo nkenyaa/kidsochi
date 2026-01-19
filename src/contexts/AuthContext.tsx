@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import type { UserRole, User, Student, Branch } from '@/types';
+import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { User, Session } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
+import type { UserRole, Student, Branch } from '@/types';
 
 // Extended permission types
 export type Permission =
@@ -84,130 +86,6 @@ const rolePermissions: Record<UserRole, Permission[]> = {
   ],
 };
 
-// Mock users for development
-export const mockUsers: Record<UserRole, User> = {
-  guest: {
-    id: 'guest',
-    email: '',
-    firstName: 'Гость',
-    lastName: '',
-    role: 'guest',
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  },
-  parent: {
-    id: 'parent-1',
-    email: 'parent@example.com',
-    phone: '+7 (999) 123-45-67',
-    firstName: 'Анна',
-    lastName: 'Иванова',
-    avatar: '/placeholder.svg',
-    role: 'parent',
-    createdAt: new Date('2024-09-01'),
-    updatedAt: new Date(),
-  },
-  student: {
-    id: 'student-1',
-    email: 'student@example.com',
-    firstName: 'Максим',
-    lastName: 'Иванов',
-    avatar: '/placeholder.svg',
-    role: 'student',
-    createdAt: new Date('2024-09-01'),
-    updatedAt: new Date(),
-  },
-  teacher: {
-    id: 'teacher-1',
-    email: 'teacher@example.com',
-    phone: '+7 (999) 234-56-78',
-    firstName: 'Елена',
-    lastName: 'Петрова',
-    avatar: '/placeholder.svg',
-    role: 'teacher',
-    createdAt: new Date('2023-01-15'),
-    updatedAt: new Date(),
-  },
-  admin: {
-    id: 'admin-1',
-    email: 'admin@kidsacademy.ru',
-    phone: '+7 (495) 123-45-67',
-    firstName: 'Сергей',
-    lastName: 'Администратор',
-    avatar: '/placeholder.svg',
-    role: 'admin',
-    createdAt: new Date('2022-01-01'),
-    updatedAt: new Date(),
-  },
-};
-
-// Mock children for parent
-export const mockChildren: Student[] = [
-  {
-    id: 'child-1',
-    email: '',
-    firstName: 'Максим',
-    lastName: 'Иванов',
-    role: 'student',
-    birthDate: new Date('2019-05-15'),
-    groupId: 'group-1',
-    parentIds: ['parent-1'],
-    createdAt: new Date('2024-09-01'),
-    updatedAt: new Date(),
-  },
-  {
-    id: 'child-2',
-    email: '',
-    firstName: 'София',
-    lastName: 'Иванова',
-    role: 'student',
-    birthDate: new Date('2021-03-20'),
-    groupId: 'group-2',
-    parentIds: ['parent-1'],
-    createdAt: new Date('2024-09-01'),
-    updatedAt: new Date(),
-  },
-];
-
-// Mock branches
-export const mockBranchesData: Branch[] = [
-  {
-    id: 'branch-1',
-    name: 'Центральный филиал',
-    address: 'ул. Пушкина, д. 10',
-    phone: '+7 (495) 123-45-67',
-    email: 'central@kidsacademy.ru',
-    coordinates: { lat: 55.7558, lng: 37.6173 },
-    workingHours: {
-      monday: { start: '09:00', end: '20:00' },
-      tuesday: { start: '09:00', end: '20:00' },
-      wednesday: { start: '09:00', end: '20:00' },
-      thursday: { start: '09:00', end: '20:00' },
-      friday: { start: '09:00', end: '20:00' },
-      saturday: { start: '10:00', end: '18:00' },
-      sunday: null,
-    },
-    isActive: true,
-  },
-  {
-    id: 'branch-2',
-    name: 'Филиал на Северной',
-    address: 'пр. Мира, д. 25',
-    phone: '+7 (495) 234-56-78',
-    email: 'north@kidsacademy.ru',
-    coordinates: { lat: 55.7820, lng: 37.6340 },
-    workingHours: {
-      monday: { start: '09:00', end: '20:00' },
-      tuesday: { start: '09:00', end: '20:00' },
-      wednesday: { start: '09:00', end: '20:00' },
-      thursday: { start: '09:00', end: '20:00' },
-      friday: { start: '09:00', end: '20:00' },
-      saturday: { start: '10:00', end: '18:00' },
-      sunday: null,
-    },
-    isActive: true,
-  },
-];
-
 // Notification preferences
 export interface NotificationPreferences {
   email: boolean;
@@ -219,11 +97,24 @@ export interface NotificationPreferences {
   chat: boolean;
 }
 
+// Profile from database
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  phone: string | null;
+}
+
 // Auth State
 interface AuthState {
   user: User | null;
+  session: Session | null;
+  profile: Profile | null;
   role: UserRole;
+  roles: UserRole[];
   isAuthenticated: boolean;
+  isLoading: boolean;
   isOnboarded: boolean;
   selectedChild: Student | null;
   selectedBranch: Branch | null;
@@ -233,14 +124,17 @@ interface AuthState {
 
 // Auth Context
 interface AuthContextType extends AuthState {
-  login: (role: UserRole) => void;
-  logout: () => void;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signOut: () => Promise<void>;
   completeOnboarding: () => void;
   selectChild: (child: Student | null) => void;
   selectBranch: (branch: Branch | null) => void;
   hasPermission: (permission: Permission) => boolean;
   hasAnyPermission: (permissions: Permission[]) => boolean;
+  hasRole: (role: UserRole) => boolean;
   updateNotificationPreferences: (prefs: Partial<NotificationPreferences>) => void;
+  refreshProfile: () => Promise<void>;
   children: Student[];
   branches: Branch[];
 }
@@ -258,92 +152,227 @@ const defaultNotificationPreferences: NotificationPreferences = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<AuthState>(() => {
-    // Try to restore from localStorage
-    const saved = localStorage.getItem('kids-academy-auth');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return {
-          ...parsed,
-          user: parsed.user ? { ...parsed.user, createdAt: new Date(parsed.user.createdAt), updatedAt: new Date(parsed.user.updatedAt) } : null,
-          permissions: rolePermissions[parsed.role as UserRole] || [],
-        };
-      } catch {
-        // Invalid stored state
-      }
-    }
-    return {
-      user: null,
-      role: 'guest',
-      isAuthenticated: false,
-      isOnboarded: false,
-      selectedChild: null,
-      selectedBranch: null,
-      permissions: rolePermissions.guest,
-      notificationPreferences: defaultNotificationPreferences,
-    };
+  const [state, setState] = useState<AuthState>({
+    user: null,
+    session: null,
+    profile: null,
+    role: 'guest',
+    roles: [],
+    isAuthenticated: false,
+    isLoading: true,
+    isOnboarded: false,
+    selectedChild: null,
+    selectedBranch: null,
+    permissions: rolePermissions.guest,
+    notificationPreferences: defaultNotificationPreferences,
   });
 
-  // Persist state to localStorage
-  const persistState = useCallback((newState: AuthState) => {
-    localStorage.setItem('kids-academy-auth', JSON.stringify(newState));
+  // Fetch user profile from database
+  const fetchProfile = async (userId: string) => {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+    
+    return profile;
+  };
+
+  // Fetch user roles from database
+  const fetchRoles = async (userId: string): Promise<UserRole[]> => {
+    const { data: roles } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId);
+    
+    if (!roles || roles.length === 0) return ['parent'];
+    return roles.map(r => r.role as UserRole);
+  };
+
+  // Calculate permissions from roles
+  const calculatePermissions = (roles: UserRole[]): Permission[] => {
+    const allPermissions = new Set<Permission>();
+    roles.forEach(role => {
+      rolePermissions[role]?.forEach(p => allPermissions.add(p));
+    });
+    return Array.from(allPermissions);
+  };
+
+  // Get primary role (highest privilege)
+  const getPrimaryRole = (roles: UserRole[]): UserRole => {
+    const priority: UserRole[] = ['admin', 'teacher', 'parent', 'student', 'guest'];
+    for (const role of priority) {
+      if (roles.includes(role)) return role;
+    }
+    return 'guest';
+  };
+
+  // Refresh profile data
+  const refreshProfile = async () => {
+    if (!state.user) return;
+    
+    const [profile, roles] = await Promise.all([
+      fetchProfile(state.user.id),
+      fetchRoles(state.user.id),
+    ]);
+    
+    const primaryRole = getPrimaryRole(roles);
+    const permissions = calculatePermissions(roles);
+    
+    setState(prev => ({
+      ...prev,
+      profile,
+      roles,
+      role: primaryRole,
+      permissions,
+    }));
+  };
+
+  // Initialize auth state
+  useEffect(() => {
+    // Set up auth state listener FIRST
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setState(prev => ({
+          ...prev,
+          user: session?.user ?? null,
+          session,
+          isAuthenticated: !!session?.user,
+          isLoading: false,
+        }));
+        
+        // Fetch profile data after auth state change
+        if (session?.user) {
+          setTimeout(async () => {
+            const [profile, roles] = await Promise.all([
+              fetchProfile(session.user.id),
+              fetchRoles(session.user.id),
+            ]);
+            
+            const primaryRole = getPrimaryRole(roles);
+            const permissions = calculatePermissions(roles);
+            
+            // Check if onboarded from localStorage
+            const onboardedKey = `kids-academy-onboarded-${session.user.id}`;
+            const isOnboarded = localStorage.getItem(onboardedKey) === 'true';
+            
+            setState(prev => ({
+              ...prev,
+              profile,
+              roles,
+              role: primaryRole,
+              permissions,
+              isOnboarded,
+            }));
+          }, 0);
+        } else {
+          setState(prev => ({
+            ...prev,
+            profile: null,
+            roles: [],
+            role: 'guest',
+            permissions: rolePermissions.guest,
+            isOnboarded: false,
+          }));
+        }
+      }
+    );
+
+    // THEN check for existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setState(prev => ({
+        ...prev,
+        user: session?.user ?? null,
+        session,
+        isAuthenticated: !!session?.user,
+        isLoading: false,
+      }));
+      
+      if (session?.user) {
+        setTimeout(async () => {
+          const [profile, roles] = await Promise.all([
+            fetchProfile(session.user.id),
+            fetchRoles(session.user.id),
+          ]);
+          
+          const primaryRole = getPrimaryRole(roles);
+          const permissions = calculatePermissions(roles);
+          
+          const onboardedKey = `kids-academy-onboarded-${session.user.id}`;
+          const isOnboarded = localStorage.getItem(onboardedKey) === 'true';
+          
+          setState(prev => ({
+            ...prev,
+            profile,
+            roles,
+            role: primaryRole,
+            permissions,
+            isOnboarded,
+          }));
+        }, 0);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  const login = useCallback((role: UserRole) => {
-    const user = mockUsers[role];
-    const newState: AuthState = {
-      user,
-      role,
-      isAuthenticated: true,
-      isOnboarded: false, // Will go through onboarding
-      selectedChild: role === 'parent' ? mockChildren[0] : null,
-      selectedBranch: mockBranchesData[0],
-      permissions: rolePermissions[role],
-      notificationPreferences: defaultNotificationPreferences,
-    };
-    setState(newState);
-    persistState(newState);
-  }, [persistState]);
+  const signUp = async (email: string, password: string, fullName: string) => {
+    const redirectUrl = `${window.location.origin}/`;
+    
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: redirectUrl,
+        data: {
+          full_name: fullName,
+        },
+      },
+    });
+    
+    return { error };
+  };
 
-  const logout = useCallback(() => {
-    const newState: AuthState = {
+  const signIn = async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    
+    return { error };
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setState(prev => ({
+      ...prev,
       user: null,
+      session: null,
+      profile: null,
       role: 'guest',
+      roles: [],
       isAuthenticated: false,
       isOnboarded: false,
       selectedChild: null,
-      selectedBranch: null,
       permissions: rolePermissions.guest,
-      notificationPreferences: defaultNotificationPreferences,
-    };
-    setState(newState);
-    localStorage.removeItem('kids-academy-auth');
-  }, []);
+    }));
+  };
 
   const completeOnboarding = useCallback(() => {
-    setState(prev => {
-      const newState = { ...prev, isOnboarded: true };
-      persistState(newState);
-      return newState;
-    });
-  }, [persistState]);
+    if (state.user) {
+      const onboardedKey = `kids-academy-onboarded-${state.user.id}`;
+      localStorage.setItem(onboardedKey, 'true');
+    }
+    setState(prev => ({ ...prev, isOnboarded: true }));
+  }, [state.user]);
 
   const selectChild = useCallback((child: Student | null) => {
-    setState(prev => {
-      const newState = { ...prev, selectedChild: child };
-      persistState(newState);
-      return newState;
-    });
-  }, [persistState]);
+    setState(prev => ({ ...prev, selectedChild: child }));
+  }, []);
 
   const selectBranch = useCallback((branch: Branch | null) => {
-    setState(prev => {
-      const newState = { ...prev, selectedBranch: branch };
-      persistState(newState);
-      return newState;
-    });
-  }, [persistState]);
+    setState(prev => ({ ...prev, selectedBranch: branch }));
+  }, []);
 
   const hasPermission = useCallback((permission: Permission) => {
     return state.permissions.includes(permission);
@@ -353,31 +382,34 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return permissions.some(p => state.permissions.includes(p));
   }, [state.permissions]);
 
+  const hasRole = useCallback((role: UserRole) => {
+    return state.roles.includes(role);
+  }, [state.roles]);
+
   const updateNotificationPreferences = useCallback((prefs: Partial<NotificationPreferences>) => {
-    setState(prev => {
-      const newState = {
-        ...prev,
-        notificationPreferences: { ...prev.notificationPreferences, ...prefs },
-      };
-      persistState(newState);
-      return newState;
-    });
-  }, [persistState]);
+    setState(prev => ({
+      ...prev,
+      notificationPreferences: { ...prev.notificationPreferences, ...prefs },
+    }));
+  }, []);
 
   return (
     <AuthContext.Provider
       value={{
         ...state,
-        login,
-        logout,
+        signUp,
+        signIn,
+        signOut,
         completeOnboarding,
         selectChild,
         selectBranch,
         hasPermission,
         hasAnyPermission,
+        hasRole,
         updateNotificationPreferences,
-        children: mockChildren,
-        branches: mockBranchesData,
+        refreshProfile,
+        children: [], // Will be fetched from DB when needed
+        branches: [], // Will be fetched from DB when needed
       }}
     >
       {children}

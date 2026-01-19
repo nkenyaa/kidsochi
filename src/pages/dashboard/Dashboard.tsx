@@ -22,7 +22,7 @@ const colorVariantMap: Record<AccentColor, 'cyan' | 'yellow' | 'green' | 'pink' 
 
 const Dashboard = () => {
   const { t } = useTranslation();
-  const { user, selectedChild, role } = useAuth();
+  const { profile, selectedChild, role } = useAuth();
   const unreadCount = mockNotifications.filter(n => !n.isRead).length;
   
   const now = new Date();
@@ -43,7 +43,7 @@ const Dashboard = () => {
             <div>
               <p className="text-sm text-muted-foreground">{greeting},</p>
               <h1 className="font-display text-xl font-bold text-foreground">
-                {role === 'parent' && selectedChild ? selectedChild.firstName : user?.firstName}!
+                {role === 'parent' && selectedChild ? selectedChild.firstName : profile?.full_name?.split(' ')[0] || 'Пользователь'}!
               </h1>
             </div>
             <div className="flex items-center gap-2">
