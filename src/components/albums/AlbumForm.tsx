@@ -277,6 +277,8 @@ export const AlbumForm: React.FC<AlbumFormProps> = ({
                   <img
                     src={photo.thumbnailUrl}
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>

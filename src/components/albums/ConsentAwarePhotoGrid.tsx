@@ -85,6 +85,8 @@ export const ConsentAwarePhotoGrid: React.FC<ConsentAwarePhotoGridProps> = ({
             <img
               src={photo.thumbnailUrl || photo.url}
               alt={photo.caption || `Фото ${index + 1}`}
+              loading="lazy"
+              decoding="async"
               className={cn(
                 'w-full h-full object-cover transition-all duration-300',
                 consentCheck.needsBlur && 'blur-lg scale-110',

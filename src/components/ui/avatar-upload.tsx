@@ -199,6 +199,8 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
             <img
               src={currentAvatarUrl}
               alt="Аватар"
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover"
             />
           ) : (

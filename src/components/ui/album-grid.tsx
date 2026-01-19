@@ -33,6 +33,8 @@ const AlbumGrid: React.FC<AlbumGridProps> = ({ albums, className, onAlbumClick }
             <img
               src={album.coverImage}
               alt={album.title}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
@@ -78,6 +80,8 @@ const PhotoGrid: React.FC<PhotoGridProps> = ({ photos, className, onPhotoClick }
           <img
             src={photo.thumbnailUrl || photo.url}
             alt={photo.caption || `Photo ${index + 1}`}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
           {photo.caption && (
@@ -134,6 +138,8 @@ const Lightbox: React.FC<LightboxProps> = ({
         <img
           src={photo.url}
           alt={photo.caption || `Photo ${currentIndex + 1}`}
+          loading="lazy"
+          decoding="async"
           className="max-w-full max-h-[90vh] object-contain rounded-lg"
         />
         {photo.caption && (
