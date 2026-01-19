@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
   Mail, Phone, Shield, Bell, LogOut, ChevronRight, 
-  User, Lock, Palette, HelpCircle, FileText, Loader2
+  HelpCircle, FileText, Loader2
 } from 'lucide-react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -42,18 +42,6 @@ const Profile = () => {
 
   const accountSettings: SettingsItem[] = [
     {
-      icon: User,
-      label: 'Личные данные',
-      description: 'Имя, контакты, дата рождения',
-      href: '/profile/personal',
-    },
-    {
-      icon: Lock,
-      label: 'Безопасность',
-      description: 'Пароль и двухфакторная аутентификация',
-      href: '/profile/security',
-    },
-    {
       icon: Bell,
       label: 'Уведомления',
       description: 'Настройка push и email уведомлений',
@@ -63,16 +51,10 @@ const Profile = () => {
 
   const appSettings: SettingsItem[] = [
     {
-      icon: Palette,
-      label: 'Внешний вид',
-      description: 'Тема и оформление',
-      href: '/profile/appearance',
-    },
-    {
       icon: HelpCircle,
       label: 'Помощь',
       description: 'FAQ и поддержка',
-      href: '/concierge',
+      href: '/assistant',
     },
     {
       icon: FileText,
