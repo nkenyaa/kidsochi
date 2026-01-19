@@ -64,7 +64,7 @@ const Index = () => {
             </motion.div>
             <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, delay: 0.2 }} className="relative">
               <div className="relative rounded-3xl overflow-hidden shadow-2xl">
-                <img src={heroImage} alt="Дети на занятиях в Kids Academy" className="w-full h-auto object-cover" />
+                <img src={heroImage} alt="Дети на занятиях в Kids Academy" className="w-full h-auto object-cover" width={1920} height={1080} fetchPriority="high" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
               </div>
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="absolute -bottom-6 -left-6 glass-strong p-4 rounded-2xl shadow-xl">
