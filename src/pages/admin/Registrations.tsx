@@ -15,6 +15,8 @@ import {
   Baby,
   Calendar,
   Mail,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Badge } from '@/components/ui/badge';
@@ -35,8 +37,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { supabase } from '@/integrations/supabase/client';
 import { Skeleton } from '@/components/ui/skeleton';
+import { exportToCSV, exportToExcel, formatDateForExport } from '@/lib/export-utils';
+import { toast } from 'sonner';
 
 interface RegistrationStats {
   totalUsers: number;
@@ -225,6 +235,56 @@ const AdminRegistrations: React.FC = () => {
     (l.parent_name?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
   );
 
+  const roleLabels: Record<string, string> = {
+    master: 'Мастер',
+    admin: 'Админ',
+    teacher: 'Учитель',
+    parent: 'Родитель',
+    student: 'Ученик',
+  };
+
+  const handleExport = (format: 'csv' | 'excel') => {
+    const timestamp = new Date().toISOString().split('T')[0];
+    
+    if (activeTab === 'registrations') {
+      const columns = [
+        { key: 'full_name', label: 'Имя' },
+        { key: 'email', label: 'Email' },
+        { key: 'role', label: 'Роль', format: (v: unknown) => roleLabels[v as string] || String(v) },
+        { key: 'linked_children_count', label: 'Кол-во детей', format: (v: unknown) => String(v ?? 0) },
+        { key: 'created_at', label: 'Дата регистрации', format: (v: unknown) => formatDateForExport(v as string) },
+      ];
+      
+      const filename = `registrations_${timestamp}`;
+      
+      if (format === 'csv') {
+        exportToCSV(filteredRegistrations, columns, filename);
+      } else {
+        exportToExcel(filteredRegistrations, columns, filename);
+      }
+      
+      toast.success(`Экспортировано ${filteredRegistrations.length} записей`);
+    } else {
+      const columns = [
+        { key: 'parent_name', label: 'Родитель' },
+        { key: 'parent_email', label: 'Email родителя' },
+        { key: 'child_name', label: 'Ребёнок' },
+        { key: 'relationship', label: 'Тип связи', format: (v: unknown) => String(v || 'parent') },
+        { key: 'created_at', label: 'Дата привязки', format: (v: unknown) => formatDateForExport(v as string) },
+      ];
+      
+      const filename = `parent_child_links_${timestamp}`;
+      
+      if (format === 'csv') {
+        exportToCSV(filteredLinks, columns, filename);
+      } else {
+        exportToExcel(filteredLinks, columns, filename);
+      }
+      
+      toast.success(`Экспортировано ${filteredLinks.length} записей`);
+    }
+  };
+
   const getRoleBadge = (role: string) => {
     const variants: Record<string, { variant: 'default' | 'secondary' | 'destructive' | 'outline'; label: string }> = {
       master: { variant: 'destructive', label: 'Мастер' },
@@ -278,10 +338,30 @@ const AdminRegistrations: React.FC = () => {
           <h1 className="font-display text-2xl font-bold">Мониторинг регистраций</h1>
           <p className="text-muted-foreground">Отслеживание пользователей и привязок</p>
         </div>
-        <Button onClick={fetchData} disabled={isLoading} variant="outline" className="gap-2">
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          Обновить
-        </Button>
+        <div className="flex gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="gap-2" disabled={isLoading}>
+                <Download className="w-4 h-4" />
+                Экспорт
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => handleExport('csv')}>
+                <Download className="w-4 h-4 mr-2" />
+                Скачать CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport('excel')}>
+                <FileSpreadsheet className="w-4 h-4 mr-2" />
+                Скачать Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button onClick={fetchData} disabled={isLoading} variant="outline" className="gap-2">
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            Обновить
+          </Button>
+        </div>
       </div>
 
       {/* Stats Grid */}
