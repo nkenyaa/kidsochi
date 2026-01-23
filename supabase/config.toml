@@ -8,3 +8,9 @@ verify_jwt = false
 
 [functions.generate-feedback]
 verify_jwt = false
+
+[functions.send-invitation]
+verify_jwt = false
+
+[functions.auto-assign-role]
+verify_jwt = false

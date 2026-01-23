@@ -138,7 +138,7 @@ interface AuthState {
 
 // Auth Context
 interface AuthContextType extends AuthState {
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null; userId?: string }>;
+  signUp: (email: string, password: string, fullName: string, invitationToken?: string) => Promise<{ error: Error | null; userId?: string }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   completeOnboarding: () => void;
@@ -344,7 +344,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => subscription.unsubscribe();
   }, []);
 
-  const signUp = async (email: string, password: string, fullName: string) => {
+  const signUp = async (email: string, password: string, fullName: string, invitationToken?: string) => {
     const redirectUrl = `${window.location.origin}/`;
     
     const { data, error } = await supabase.auth.signUp({
@@ -359,11 +359,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
     
     // After successful signup, call auto-assign-role edge function
-    // But skip auto-linking children - let the user choose manually
+    // Pass invitation token if present for automatic child linking
     if (!error && data.user) {
       try {
         await supabase.functions.invoke('auto-assign-role', {
-          body: { user_id: data.user.id, email, skip_child_linking: true },
+          body: { 
+            user_id: data.user.id, 
+            email, 
+            skip_child_linking: !invitationToken, // Only skip if no invitation
+            invitation_token: invitationToken,
+          },
         });
       } catch (roleError) {
         console.error('Error auto-assigning role:', roleError);

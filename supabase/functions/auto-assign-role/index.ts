@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
     // Use service role key for admin operations
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { user_id, email } = await req.json();
+    const { user_id, email, skip_child_linking, invitation_token } = await req.json();
 
     if (!user_id || !email) {
       console.error("Missing user_id or email");
@@ -63,14 +63,60 @@ Deno.serve(async (req) => {
     }
 
     console.log(`Processing role assignment for user ${user_id} with email ${email}`);
+    console.log(`Options: skip_child_linking=${skip_child_linking}, invitation_token=${invitation_token ? 'provided' : 'none'}`);
 
-    const newRole = determineRole(email);
+    // Check if user registered via invitation
+    let linkedViaInvitation = false;
+    if (invitation_token) {
+      const { data: invitation, error: inviteError } = await supabaseAdmin
+        .from("parent_invitations")
+        .select("id, child_id, status, expires_at")
+        .eq("token", invitation_token)
+        .eq("status", "pending")
+        .single();
+
+      if (invitation && !inviteError) {
+        // Check if invitation is not expired
+        const expiresAt = new Date(invitation.expires_at);
+        if (expiresAt > new Date()) {
+          // Link parent to child from invitation
+          const { error: linkError } = await supabaseAdmin
+            .from("parent_children")
+            .insert({
+              parent_id: user_id,
+              child_id: invitation.child_id,
+              relationship: "parent"
+            });
+
+          if (!linkError) {
+            // Update invitation status
+            await supabaseAdmin
+              .from("parent_invitations")
+              .update({
+                status: "accepted",
+                accepted_at: new Date().toISOString(),
+                accepted_by: user_id
+              })
+              .eq("id", invitation.id);
+
+            linkedViaInvitation = true;
+            console.log(`Linked user ${user_id} to child ${invitation.child_id} via invitation`);
+          } else {
+            console.error("Failed to link via invitation:", linkError.message);
+          }
+        } else {
+          console.log("Invitation expired");
+        }
+      }
+    }
+
+     const newRole = determineRole(email);
     const linkedChildren: string[] = [];
     let linkedGroup: string | null = null;
 
-    // If it's a parent pattern or default parent (no special role), link to random children
-    const shouldLinkChildren = !newRole && isParentPattern(email);
-    console.log(`isParentPattern check: ${isParentPattern(email)}, newRole: ${newRole}, shouldLinkChildren: ${shouldLinkChildren}`);
+    // Skip auto-linking if requested (user will select children manually) or already linked via invitation
+    const shouldLinkChildren = !newRole && isParentPattern(email) && !skip_child_linking && !linkedViaInvitation;
+    console.log(`isParentPattern: ${isParentPattern(email)}, newRole: ${newRole}, skip: ${skip_child_linking}, viaInvite: ${linkedViaInvitation}, shouldLink: ${shouldLinkChildren}`);
     
     if (shouldLinkChildren) {
       // Get 2 random children that don't have many parents yet
@@ -101,28 +147,69 @@ Deno.serve(async (req) => {
       }
     }
 
+    // === NOTIFY ADMINS ABOUT NEW REGISTRATION ===
+    const { data: adminRoles } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .in("role", ["admin", "master"]);
+
+    if (adminRoles && adminRoles.length > 0) {
+      const adminIds = [...new Set(adminRoles.map(r => r.user_id))];
+      const roleToShow = newRole || "parent";
+      const roleLabels: Record<string, string> = {
+        parent: "Родитель",
+        teacher: "Воспитатель",
+        admin: "Администратор",
+        master: "Мастер",
+        student: "Ученик"
+      };
+
+      const notifications = adminIds.map(adminId => ({
+        user_id: adminId,
+        title: "Новая регистрация",
+        body: `${email} зарегистрирован как ${roleLabels[roleToShow] || roleToShow}`,
+        type: "user_registered",
+        data: { 
+          user_id, 
+          email, 
+          role: roleToShow,
+          linked_children: linkedChildren,
+          linked_via_invitation: linkedViaInvitation
+        }
+      }));
+
+      const { error: notifyError } = await supabaseAdmin
+        .from("notifications")
+        .insert(notifications);
+
+      if (notifyError) {
+        console.error("Failed to notify admins:", notifyError.message);
+      } else {
+        console.log(`Notified ${adminIds.length} admins about new registration`);
+      }
+    }
+
     if (!newRole) {
       console.log(`No special role pattern found for ${email}, keeping default 'parent' role`);
       
-      // Log the action if children were linked
-      if (linkedChildren.length > 0) {
-        await supabaseAdmin
-          .from("audit_log")
-          .insert({
-            user_id,
-            action: "auto_parent_link",
-            entity_type: "parent_children",
-            entity_id: user_id,
-            details: { email, linked_children: linkedChildren }
-          });
-      }
+      // Log the action
+      await supabaseAdmin
+        .from("audit_log")
+        .insert({
+          user_id,
+          action: linkedViaInvitation ? "invitation_accepted" : (linkedChildren.length > 0 ? "auto_parent_link" : "user_registered"),
+          entity_type: "user_roles",
+          entity_id: user_id,
+          details: { email, linked_children: linkedChildren, linked_via_invitation: linkedViaInvitation }
+        });
       
       return new Response(
         JSON.stringify({ 
           success: true, 
           message: "Default parent role assigned",
           role: "parent",
-          linkedChildren
+          linkedChildren,
+          linkedViaInvitation
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
