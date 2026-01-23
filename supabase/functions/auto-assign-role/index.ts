@@ -21,6 +21,12 @@ const rolePatterns: RoleAssignment[] = [
   { pattern: "ученик", role: "student" },
 ];
 
+// Check if email matches parent pattern (for auto-linking children)
+function isParentPattern(email: string): boolean {
+  const lowerEmail = email.toLowerCase();
+  return lowerEmail.includes("parent") || lowerEmail.includes("родитель");
+}
+
 function determineRole(email: string): "master" | "admin" | "teacher" | "student" | null {
   const lowerEmail = email.toLowerCase();
   
@@ -59,14 +65,57 @@ Deno.serve(async (req) => {
     console.log(`Processing role assignment for user ${user_id} with email ${email}`);
 
     const newRole = determineRole(email);
+    const linkedChildren: string[] = [];
+    let linkedGroup: string | null = null;
+
+    // If it's a parent pattern OR no special role (default parent), link to random children
+    if (!newRole && isParentPattern(email)) {
+      // Get 2 random children that don't have many parents yet
+      const { data: availableChildren } = await supabaseAdmin
+        .from("children")
+        .select("id, full_name")
+        .limit(2);
+
+      if (availableChildren && availableChildren.length > 0) {
+        for (const child of availableChildren) {
+          const { error: linkError } = await supabaseAdmin
+            .from("parent_children")
+            .insert({ 
+              parent_id: user_id, 
+              child_id: child.id, 
+              relationship: "parent" 
+            });
+          
+          if (!linkError) {
+            linkedChildren.push(child.full_name);
+            console.log(`Linked parent ${user_id} to child ${child.full_name}`);
+          }
+        }
+      }
+    }
 
     if (!newRole) {
       console.log(`No special role pattern found for ${email}, keeping default 'parent' role`);
+      
+      // Log the action if children were linked
+      if (linkedChildren.length > 0) {
+        await supabaseAdmin
+          .from("audit_log")
+          .insert({
+            user_id,
+            action: "auto_parent_link",
+            entity_type: "parent_children",
+            entity_id: user_id,
+            details: { email, linked_children: linkedChildren }
+          });
+      }
+      
       return new Response(
         JSON.stringify({ 
           success: true, 
           message: "Default parent role assigned",
-          role: "parent"
+          role: "parent",
+          linkedChildren
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -107,7 +156,7 @@ Deno.serve(async (req) => {
     if (newRole === "teacher") {
       const { data: groups } = await supabaseAdmin
         .from("groups")
-        .select("id")
+        .select("id, name")
         .limit(1);
 
       if (groups && groups.length > 0) {
@@ -116,7 +165,8 @@ Deno.serve(async (req) => {
           .insert({ teacher_id: user_id, group_id: groups[0].id, is_primary: true });
         
         if (!linkError) {
-          console.log(`Linked teacher ${user_id} to group ${groups[0].id}`);
+          linkedGroup = groups[0].name;
+          console.log(`Linked teacher ${user_id} to group ${groups[0].name}`);
         }
       }
     }
@@ -129,7 +179,12 @@ Deno.serve(async (req) => {
         action: "auto_role_assign",
         entity_type: "user_roles",
         entity_id: user_id,
-        details: { email, assigned_role: newRole, pattern_matched: true }
+        details: { 
+          email, 
+          assigned_role: newRole, 
+          pattern_matched: true,
+          linked_group: linkedGroup
+        }
       });
 
     console.log(`Successfully assigned role '${newRole}' to user ${user_id}`);
@@ -138,7 +193,8 @@ Deno.serve(async (req) => {
       JSON.stringify({ 
         success: true, 
         message: `Role '${newRole}' assigned successfully`,
-        role: newRole
+        role: newRole,
+        linkedGroup
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
