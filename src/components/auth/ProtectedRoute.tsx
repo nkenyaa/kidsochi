@@ -19,8 +19,13 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requireOnboarding = true,
   redirectTo = '/auth',
 }) => {
-  const { isAuthenticated, role, hasPermission, isOnboarded } = useAuth();
+  const { isAuthenticated, isLoading, role, hasPermission, isOnboarded } = useAuth();
   const location = useLocation();
+
+  // Wait for auth to initialize
+  if (isLoading) {
+    return <LoadingState text="Загрузка..." />;
+  }
 
   // Not authenticated - redirect to auth
   if (!isAuthenticated) {
@@ -73,8 +78,12 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({
   children,
   redirectTo,
 }) => {
-  const { isAuthenticated, role, isOnboarded } = useAuth();
-  const location = useLocation();
+  const { isAuthenticated, isLoading, role, isOnboarded } = useAuth();
+
+  // Wait for auth to initialize
+  if (isLoading) {
+    return <LoadingState text="Загрузка..." />;
+  }
 
   if (isAuthenticated) {
     // If not onboarded, redirect to onboarding

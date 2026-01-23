@@ -9,6 +9,9 @@ import {
   Link2,
   Unlink,
   Star,
+  Pencil,
+  Trash2,
+  MoreVertical,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -25,6 +28,22 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -34,7 +53,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { fetchAllGroups, createGroup, type GroupData } from '@/services/admin/groups';
+import { fetchAllGroups, createGroup, updateGroup, deleteGroup, type GroupData } from '@/services/admin/groups';
 import { 
   assignTeacherToGroup, 
   removeTeacherFromGroup, 
@@ -58,12 +77,16 @@ export default function AdminTeachers() {
   // Dialog states
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false);
+  const [editGroupDialogOpen, setEditGroupDialogOpen] = useState(false);
+  const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState<AdminUserData | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [isPrimaryTeacher, setIsPrimaryTeacher] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [groupToEdit, setGroupToEdit] = useState<GroupData | null>(null);
+  const [groupToDelete, setGroupToDelete] = useState<GroupData | null>(null);
   
-  // Create group form state
+  // Create/Edit group form state
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupAgeRange, setNewGroupAgeRange] = useState('');
   const [newGroupCapacity, setNewGroupCapacity] = useState<string>('');
@@ -195,6 +218,77 @@ export default function AdminTeachers() {
     }
   }
 
+  async function handleEditGroup() {
+    if (!groupToEdit || !newGroupName.trim()) {
+      toast.error('Введите название группы');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      await updateGroup(groupToEdit.id, {
+        name: newGroupName.trim(),
+        age_range: newGroupAgeRange || null,
+        capacity: newGroupCapacity ? parseInt(newGroupCapacity) : null,
+      });
+      
+      setGroups((prev) => 
+        prev.map((g) => 
+          g.id === groupToEdit.id 
+            ? { ...g, name: newGroupName.trim(), age_range: newGroupAgeRange || null, capacity: newGroupCapacity ? parseInt(newGroupCapacity) : null }
+            : g
+        ).sort((a, b) => a.name.localeCompare(b.name))
+      );
+      toast.success('Группа обновлена');
+      setEditGroupDialogOpen(false);
+      setGroupToEdit(null);
+      setNewGroupName('');
+      setNewGroupAgeRange('');
+      setNewGroupCapacity('');
+    } catch (error) {
+      console.error('Error updating group:', error);
+      toast.error('Ошибка обновления группы');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteGroup() {
+    if (!groupToDelete) return;
+
+    try {
+      setSaving(true);
+      await deleteGroup(groupToDelete.id);
+      
+      // Remove from local state
+      setGroups((prev) => prev.filter((g) => g.id !== groupToDelete.id));
+      // Remove any assignments for this group
+      setAssignments((prev) => prev.filter((a) => a.group_id !== groupToDelete.id));
+      
+      toast.success('Группа удалена');
+      setDeleteGroupDialogOpen(false);
+      setGroupToDelete(null);
+    } catch (error) {
+      console.error('Error deleting group:', error);
+      toast.error('Ошибка удаления группы');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openEditGroupDialog(group: GroupData) {
+    setGroupToEdit(group);
+    setNewGroupName(group.name);
+    setNewGroupAgeRange(group.age_range || '');
+    setNewGroupCapacity(group.capacity?.toString() || '');
+    setEditGroupDialogOpen(true);
+  }
+
+  function openDeleteGroupDialog(group: GroupData) {
+    setGroupToDelete(group);
+    setDeleteGroupDialogOpen(true);
+  }
+
   const stats = useMemo(() => {
     const total = teachers.length;
     const assigned = new Set(assignments.map(a => a.teacher_id)).size;
@@ -226,13 +320,58 @@ export default function AdminTeachers() {
               Назначение учителей в группы
             </p>
           </div>
-          {groups.length === 0 && (
-            <Button onClick={() => setCreateGroupDialogOpen(true)} className="gap-2">
-              <Plus className="w-4 h-4" />
-              Создать группу
-            </Button>
-          )}
+          <Button onClick={() => setCreateGroupDialogOpen(true)} className="gap-2">
+            <Plus className="w-4 h-4" />
+            Создать группу
+          </Button>
         </div>
+
+        {/* Groups Section */}
+        {groups.length > 0 && (
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-semibold flex items-center gap-2">
+                  <Users className="w-5 h-5 text-primary" />
+                  Группы ({groups.length})
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {groups.map((group) => (
+                  <div
+                    key={group.id}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
+                  >
+                    <span className="text-sm font-medium">{group.name}</span>
+                    {group.age_range && (
+                      <span className="text-xs text-muted-foreground">({group.age_range})</span>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <MoreVertical className="w-3.5 h-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => openEditGroupDialog(group)}>
+                          <Pencil className="w-4 h-4 mr-2" />
+                          Редактировать
+                        </DropdownMenuItem>
+                        <DropdownMenuItem 
+                          className="text-destructive"
+                          onClick={() => openDeleteGroupDialog(group)}
+                        >
+                          <Trash2 className="w-4 h-4 mr-2" />
+                          Удалить
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -584,6 +723,94 @@ export default function AdminTeachers() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Edit Group Dialog */}
+      <Dialog open={editGroupDialogOpen} onOpenChange={setEditGroupDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Редактировать группу</DialogTitle>
+            <DialogDescription>
+              Измените данные группы
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <Label htmlFor="edit-group-name">Название группы</Label>
+              <Input
+                id="edit-group-name"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="Например: Звёздочки"
+                className="mt-2"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-group-age">Возрастной диапазон</Label>
+              <Input
+                id="edit-group-age"
+                value={newGroupAgeRange}
+                onChange={(e) => setNewGroupAgeRange(e.target.value)}
+                placeholder="Например: 3-4 года"
+                className="mt-2"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-group-capacity">Вместимость</Label>
+              <Input
+                id="edit-group-capacity"
+                type="number"
+                value={newGroupCapacity}
+                onChange={(e) => setNewGroupCapacity(e.target.value)}
+                placeholder="20"
+                className="mt-2"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditGroupDialogOpen(false);
+                setGroupToEdit(null);
+                setNewGroupName('');
+                setNewGroupAgeRange('');
+                setNewGroupCapacity('');
+              }}
+              disabled={saving}
+            >
+              Отмена
+            </Button>
+            <Button onClick={handleEditGroup} disabled={saving}>
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Сохранить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Group Confirmation */}
+      <AlertDialog open={deleteGroupDialogOpen} onOpenChange={setDeleteGroupDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить группу?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Вы уверены, что хотите удалить группу «{groupToDelete?.name}»? 
+              Это действие нельзя отменить. Все назначения учителей на эту группу будут удалены.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteGroup}
+              disabled={saving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminLayout>
   );
 }
