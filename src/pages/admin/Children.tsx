@@ -1,20 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Baby,
   Search,
   Users,
   Plus,
-  X,
   Calendar,
   Filter,
   UserPlus,
   Loader2,
   Edit2,
   Trash2,
+  Link2,
+  Unlink,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -36,11 +37,16 @@ import {
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
-import { format, differenceInYears } from 'date-fns';
-import { ru } from 'date-fns/locale';
+import { differenceInYears } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllGroups, type GroupData } from '@/services/admin/groups';
-import { assignChildToGroup, getChildrenWithGroups } from '@/services/admin/assignments';
+import { 
+  assignChildToGroup, 
+  linkParentToChild, 
+  unlinkParentFromChild, 
+  getParentChildLinks 
+} from '@/services/admin/assignments';
+import { fetchAllUsers, type AdminUserData } from '@/services/admin/users';
 
 interface ChildData {
   id: string;
@@ -52,9 +58,17 @@ interface ChildData {
   created_at: string;
 }
 
+interface ParentChildLink {
+  parent_id: string;
+  child_id: string;
+  relationship: string | null;
+}
+
 export default function AdminChildren() {
   const [children, setChildren] = useState<ChildData[]>([]);
   const [groups, setGroups] = useState<GroupData[]>([]);
+  const [parents, setParents] = useState<AdminUserData[]>([]);
+  const [parentLinks, setParentLinks] = useState<ParentChildLink[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterGroup, setFilterGroup] = useState<string>('all');
@@ -63,8 +77,11 @@ export default function AdminChildren() {
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [parentDialogOpen, setParentDialogOpen] = useState(false);
   const [selectedChild, setSelectedChild] = useState<ChildData | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+  const [selectedParentId, setSelectedParentId] = useState<string>('');
+  const [selectedRelationship, setSelectedRelationship] = useState<string>('parent');
   
   // Create form state
   const [newChildName, setNewChildName] = useState('');
@@ -79,17 +96,22 @@ export default function AdminChildren() {
   async function loadData() {
     try {
       setLoading(true);
-      const [childrenData, groupsData] = await Promise.all([
+      const [childrenData, groupsData, usersData, linksData] = await Promise.all([
         supabase
           .from('children')
           .select('*')
           .order('full_name'),
         fetchAllGroups(),
+        fetchAllUsers(),
+        getParentChildLinks(),
       ]);
 
       if (childrenData.error) throw childrenData.error;
       setChildren(childrenData.data || []);
       setGroups(groupsData);
+      // Filter users who have parent role
+      setParents(usersData.filter(u => u.roles.includes('parent')));
+      setParentLinks(linksData);
     } catch (error) {
       console.error('Error loading data:', error);
       toast.error('Ошибка загрузки данных');
@@ -97,6 +119,27 @@ export default function AdminChildren() {
       setLoading(false);
     }
   }
+
+  // Get parents linked to a specific child
+  const getLinkedParents = (childId: string) => {
+    const linkedParentIds = parentLinks
+      .filter(link => link.child_id === childId)
+      .map(link => ({ parentId: link.parent_id, relationship: link.relationship }));
+    
+    return linkedParentIds.map(({ parentId, relationship }) => {
+      const parent = parents.find(p => p.id === parentId);
+      return parent ? { ...parent, relationship } : null;
+    }).filter(Boolean) as (AdminUserData & { relationship: string | null })[];
+  };
+
+  // Get available parents for linking (not already linked to this child)
+  const getAvailableParents = (childId: string) => {
+    const linkedParentIds = parentLinks
+      .filter(link => link.child_id === childId)
+      .map(link => link.parent_id);
+    
+    return parents.filter(p => !linkedParentIds.includes(p.id));
+  };
 
   const filteredChildren = useMemo(() => {
     return children.filter((child) => {
@@ -207,12 +250,56 @@ export default function AdminChildren() {
       if (error) throw error;
 
       setChildren((prev) => prev.filter((c) => c.id !== selectedChild.id));
+      setParentLinks((prev) => prev.filter((l) => l.child_id !== selectedChild.id));
       toast.success('Ребёнок удалён');
       setDeleteDialogOpen(false);
       setSelectedChild(null);
     } catch (error) {
       console.error('Error deleting child:', error);
       toast.error('Ошибка удаления');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleLinkParent() {
+    if (!selectedChild || !selectedParentId) return;
+
+    try {
+      setSaving(true);
+      await linkParentToChild(selectedParentId, selectedChild.id, selectedRelationship);
+      
+      setParentLinks((prev) => [
+        ...prev,
+        { parent_id: selectedParentId, child_id: selectedChild.id, relationship: selectedRelationship },
+      ]);
+      
+      toast.success('Родитель привязан');
+      setSelectedParentId('');
+      setSelectedRelationship('parent');
+    } catch (error) {
+      console.error('Error linking parent:', error);
+      toast.error('Ошибка привязки родителя');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUnlinkParent(parentId: string) {
+    if (!selectedChild) return;
+
+    try {
+      setSaving(true);
+      await unlinkParentFromChild(parentId, selectedChild.id);
+      
+      setParentLinks((prev) => 
+        prev.filter((l) => !(l.parent_id === parentId && l.child_id === selectedChild.id))
+      );
+      
+      toast.success('Родитель отвязан');
+    } catch (error) {
+      console.error('Error unlinking parent:', error);
+      toast.error('Ошибка отвязки родителя');
     } finally {
       setSaving(false);
     }
@@ -343,6 +430,7 @@ export default function AdminChildren() {
             ) : (
               filteredChildren.map((child) => {
                 const age = getAge(child.birth_date);
+                const linkedParents = getLinkedParents(child.id);
                 return (
                   <motion.div
                     key={child.id}
@@ -353,8 +441,8 @@ export default function AdminChildren() {
                   >
                     <Card className="hover:shadow-md transition-shadow">
                       <CardContent className="py-4">
-                        <div className="flex items-center gap-4">
-                          <Avatar className="h-12 w-12">
+                        <div className="flex items-start gap-4">
+                          <Avatar className="h-12 w-12 mt-1">
                             <AvatarImage src={child.avatar_url || undefined} />
                             <AvatarFallback className="bg-primary/10 text-primary">
                               {getInitials(child.full_name)}
@@ -380,9 +468,49 @@ export default function AdminChildren() {
                                 {getGroupName(child.group_id)}
                               </Badge>
                             </div>
+                            
+                            {/* Linked Parents */}
+                            {linkedParents.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                <span className="text-xs text-muted-foreground">Родители:</span>
+                                {linkedParents.map((parent) => (
+                                  <Badge 
+                                    key={parent.id} 
+                                    variant="outline" 
+                                    className="text-xs py-0.5"
+                                  >
+                                    <Link2 className="w-3 h-3 mr-1" />
+                                    {parent.full_name || parent.email}
+                                    {parent.relationship && parent.relationship !== 'parent' && (
+                                      <span className="ml-1 text-muted-foreground">
+                                        ({parent.relationship})
+                                      </span>
+                                    )}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
                           </div>
 
-                          <div className="flex gap-2">
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedChild(child);
+                                setSelectedParentId('');
+                                setSelectedRelationship('parent');
+                                setParentDialogOpen(true);
+                              }}
+                            >
+                              <Link2 className="w-4 h-4 mr-1" />
+                              Родители
+                              {linkedParents.length > 0 && (
+                                <Badge variant="secondary" className="ml-1 h-5 px-1.5">
+                                  {linkedParents.length}
+                                </Badge>
+                              )}
+                            </Button>
                             <Button
                               variant="outline"
                               size="sm"
@@ -548,6 +676,137 @@ export default function AdminChildren() {
             >
               {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Удалить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Parent Links Dialog */}
+      <Dialog open={parentDialogOpen} onOpenChange={setParentDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Управление родителями</DialogTitle>
+            <DialogDescription>
+              Привяжите или отвяжите родителей от {selectedChild?.full_name}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {/* Linked parents list */}
+            <div>
+              <Label className="mb-2 block">Привязанные родители</Label>
+              {selectedChild && getLinkedParents(selectedChild.id).length === 0 ? (
+                <p className="text-sm text-muted-foreground py-2">
+                  Нет привязанных родителей
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedChild && getLinkedParents(selectedChild.id).map((parent) => (
+                    <div 
+                      key={parent.id}
+                      className="flex items-center justify-between p-2 rounded-lg bg-muted/50"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={parent.avatar_url || undefined} />
+                          <AvatarFallback className="text-xs">
+                            {getInitials(parent.full_name || parent.email)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="text-sm font-medium">
+                            {parent.full_name || parent.email}
+                          </p>
+                          {parent.relationship && (
+                            <p className="text-xs text-muted-foreground">
+                              {parent.relationship === 'parent' ? 'Родитель' : 
+                               parent.relationship === 'mother' ? 'Мама' :
+                               parent.relationship === 'father' ? 'Папа' :
+                               parent.relationship === 'guardian' ? 'Опекун' :
+                               parent.relationship}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => handleUnlinkParent(parent.id)}
+                        disabled={saving}
+                      >
+                        <Unlink className="w-4 h-4 mr-1" />
+                        Отвязать
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Add new parent */}
+            {selectedChild && getAvailableParents(selectedChild.id).length > 0 && (
+              <div className="pt-4 border-t">
+                <Label className="mb-2 block">Добавить родителя</Label>
+                <div className="flex flex-col gap-3">
+                  <Select value={selectedParentId} onValueChange={setSelectedParentId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Выберите родителя" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedChild && getAvailableParents(selectedChild.id).map((parent) => (
+                        <SelectItem key={parent.id} value={parent.id}>
+                          {parent.full_name || parent.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  <Select value={selectedRelationship} onValueChange={setSelectedRelationship}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Тип связи" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="parent">Родитель</SelectItem>
+                      <SelectItem value="mother">Мама</SelectItem>
+                      <SelectItem value="father">Папа</SelectItem>
+                      <SelectItem value="guardian">Опекун</SelectItem>
+                      <SelectItem value="grandparent">Бабушка/Дедушка</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    onClick={handleLinkParent}
+                    disabled={!selectedParentId || saving}
+                    className="w-full"
+                  >
+                    {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    <UserPlus className="w-4 h-4 mr-2" />
+                    Привязать родителя
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {selectedChild && getAvailableParents(selectedChild.id).length === 0 && parents.length > 0 && (
+              <p className="text-sm text-muted-foreground pt-4 border-t">
+                Все доступные родители уже привязаны к этому ребёнку
+              </p>
+            )}
+
+            {parents.length === 0 && (
+              <p className="text-sm text-muted-foreground pt-4 border-t">
+                Нет пользователей с ролью "Родитель". Назначьте роль на странице пользователей.
+              </p>
+            )}
+          </div>
+          
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setParentDialogOpen(false)}
+            >
+              Закрыть
             </Button>
           </DialogFooter>
         </DialogContent>
