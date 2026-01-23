@@ -10,6 +10,7 @@ interface InvitationRequest {
   email: string;
   child_id: string;
   child_name?: string;
+  resend_invitation_id?: string; // For resending existing invitation
 }
 
 Deno.serve(async (req) => {
@@ -65,51 +66,123 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { email, child_id, child_name }: InvitationRequest = await req.json();
-
-    if (!email || !child_id) {
-      return new Response(
-        JSON.stringify({ error: "Email and child_id are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    console.log(`Creating invitation for ${email} to child ${child_id}`);
+    const { email, child_id, child_name, resend_invitation_id }: InvitationRequest = await req.json();
 
     // Use service role for admin operations
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Get child info if not provided
+    let invitationEmail = email;
+    let invitationChildId = child_id;
+    let invitationId: string;
+    let invitationToken: string;
     let childFullName = child_name;
-    if (!childFullName) {
+
+    // Check if this is a resend request
+    if (resend_invitation_id) {
+      console.log(`Resending invitation ${resend_invitation_id}`);
+      
+      // Get existing invitation
+      const { data: existingInvitation, error: fetchError } = await supabaseAdmin
+        .from("parent_invitations")
+        .select("*")
+        .eq("id", resend_invitation_id)
+        .single();
+
+      if (fetchError || !existingInvitation) {
+        return new Response(
+          JSON.stringify({ error: "Invitation not found" }),
+          { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      if (existingInvitation.status === "accepted") {
+        return new Response(
+          JSON.stringify({ error: "Cannot resend accepted invitation" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // Generate new token and extend expiry
+      const newToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
+      const newExpiry = new Date();
+      newExpiry.setDate(newExpiry.getDate() + 7);
+
+      const { error: updateError } = await supabaseAdmin
+        .from("parent_invitations")
+        .update({
+          token: newToken,
+          expires_at: newExpiry.toISOString(),
+          status: "pending",
+          invited_by: user.id,
+        })
+        .eq("id", resend_invitation_id);
+
+      if (updateError) {
+        console.error("Error updating invitation:", updateError);
+        return new Response(
+          JSON.stringify({ error: "Failed to update invitation" }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      invitationEmail = existingInvitation.email;
+      invitationChildId = existingInvitation.child_id;
+      invitationId = existingInvitation.id;
+      invitationToken = newToken;
+
+      // Get child name
       const { data: child } = await supabaseAdmin
         .from("children")
         .select("full_name")
-        .eq("id", child_id)
+        .eq("id", invitationChildId)
         .single();
       childFullName = child?.full_name || "вашего ребёнка";
+
+    } else {
+      // New invitation
+      if (!email || !child_id) {
+        return new Response(
+          JSON.stringify({ error: "Email and child_id are required" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      console.log(`Creating new invitation for ${email} to child ${child_id}`);
+
+      // Get child info if not provided
+      if (!childFullName) {
+        const { data: child } = await supabaseAdmin
+          .from("children")
+          .select("full_name")
+          .eq("id", child_id)
+          .single();
+        childFullName = child?.full_name || "вашего ребёнка";
+      }
+
+      // Create invitation record
+      const { data: invitation, error: inviteError } = await supabaseAdmin
+        .from("parent_invitations")
+        .insert({
+          email: email.toLowerCase(),
+          child_id,
+          invited_by: user.id,
+        })
+        .select()
+        .single();
+
+      if (inviteError) {
+        console.error("Error creating invitation:", inviteError);
+        return new Response(
+          JSON.stringify({ error: "Failed to create invitation", details: inviteError.message }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      invitationId = invitation.id;
+      invitationToken = invitation.token;
     }
 
-    // Create invitation record
-    const { data: invitation, error: inviteError } = await supabaseAdmin
-      .from("parent_invitations")
-      .insert({
-        email: email.toLowerCase(),
-        child_id,
-        invited_by: user.id,
-      })
-      .select()
-      .single();
-
-    if (inviteError) {
-      console.error("Error creating invitation:", inviteError);
-      return new Response(
-        JSON.stringify({ error: "Failed to create invitation", details: inviteError.message }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    console.log(`Invitation created with token: ${invitation.token}`);
+    console.log(`Invitation ready with token: ${invitationToken}`);
 
     // Get inviter's name
     const { data: inviterProfile } = await supabaseAdmin
@@ -125,11 +198,11 @@ Deno.serve(async (req) => {
     
     // Build the registration URL with invitation token
     const appUrl = Deno.env.get("APP_URL") || "https://kidsochi.lovable.app";
-    const registrationUrl = `${appUrl}/auth?invite=${invitation.token}`;
+    const registrationUrl = `${appUrl}/auth?invite=${invitationToken}`;
 
     const { error: emailError } = await resend.emails.send({
       from: "Детский сад <onboarding@resend.dev>",
-      to: [email],
+      to: [invitationEmail],
       subject: `Приглашение в личный кабинет родителя - ${childFullName}`,
       html: `
         <!DOCTYPE html>
@@ -176,40 +249,34 @@ Deno.serve(async (req) => {
 
     if (emailError) {
       console.error("Error sending email:", emailError);
-      // Update invitation status to indicate email failed
-      await supabaseAdmin
-        .from("parent_invitations")
-        .update({ status: "pending" }) // Keep as pending, but log the issue
-        .eq("id", invitation.id);
-      
       return new Response(
         JSON.stringify({ 
           error: "Invitation created but email failed to send",
           details: emailError.message,
-          invitation_id: invitation.id
+          invitation_id: invitationId
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    console.log(`Invitation email sent to ${email}`);
+    console.log(`Invitation email sent to ${invitationEmail}`);
 
     // Log the action
     await supabaseAdmin
       .from("audit_log")
       .insert({
         user_id: user.id,
-        action: "parent_invitation_sent",
+        action: resend_invitation_id ? "parent_invitation_resent" : "parent_invitation_sent",
         entity_type: "parent_invitations",
-        entity_id: invitation.id,
-        details: { email, child_id, child_name: childFullName }
+        entity_id: invitationId,
+        details: { email: invitationEmail, child_id: invitationChildId, child_name: childFullName }
       });
 
     return new Response(
       JSON.stringify({ 
         success: true, 
-        message: "Invitation sent successfully",
-        invitation_id: invitation.id
+        message: resend_invitation_id ? "Invitation resent successfully" : "Invitation sent successfully",
+        invitation_id: invitationId
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
