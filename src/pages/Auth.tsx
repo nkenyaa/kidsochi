@@ -16,12 +16,33 @@ import {
   EyeOff,
   ArrowLeft,
   Loader2,
+  Check,
+  X,
 } from 'lucide-react';
 
 // Validation schemas
 const emailSchema = z.string().email('Некорректный email адрес');
-const passwordSchema = z.string().min(6, 'Минимум 6 символов');
+const passwordSchema = z.string()
+  .min(8, 'Минимум 8 символов')
+  .max(128, 'Максимум 128 символов')
+  .regex(/[a-z]/, 'Должна быть хотя бы одна строчная буква')
+  .regex(/[A-Z]/, 'Должна быть хотя бы одна заглавная буква')
+  .regex(/[0-9]/, 'Должна быть хотя бы одна цифра')
+  .regex(/[^a-zA-Z0-9]/, 'Должен быть хотя бы один специальный символ');
 const nameSchema = z.string().min(2, 'Минимум 2 символа');
+
+// Password strength checker
+const getPasswordStrength = (password: string): { score: number; requirements: { label: string; met: boolean }[] } => {
+  const requirements = [
+    { label: 'Минимум 8 символов', met: password.length >= 8 },
+    { label: 'Строчная буква (a-z)', met: /[a-z]/.test(password) },
+    { label: 'Заглавная буква (A-Z)', met: /[A-Z]/.test(password) },
+    { label: 'Цифра (0-9)', met: /[0-9]/.test(password) },
+    { label: 'Специальный символ (!@#$...)', met: /[^a-zA-Z0-9]/.test(password) },
+  ];
+  const score = requirements.filter(r => r.met).length;
+  return { score, requirements };
+};
 
 type AuthMode = 'login' | 'signup';
 
@@ -258,6 +279,54 @@ const Auth = () => {
                 <p id="password-error" className="text-sm text-destructive">
                   {errors.password}
                 </p>
+              )}
+              
+              {/* Password strength indicator - only show on signup */}
+              {mode === 'signup' && password.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  className="mt-3 p-3 rounded-lg bg-muted/50 border border-border"
+                >
+                  {/* Strength bar */}
+                  <div className="flex gap-1 mb-2">
+                    {[1, 2, 3, 4, 5].map((level) => {
+                      const strength = getPasswordStrength(password);
+                      const isActive = level <= strength.score;
+                      const getColor = () => {
+                        if (!isActive) return 'bg-muted';
+                        if (strength.score <= 2) return 'bg-destructive';
+                        if (strength.score <= 3) return 'bg-yellow-500';
+                        return 'bg-green-500';
+                      };
+                      return (
+                        <div
+                          key={level}
+                          className={`h-1.5 flex-1 rounded-full transition-colors ${getColor()}`}
+                        />
+                      );
+                    })}
+                  </div>
+                  
+                  {/* Requirements list */}
+                  <div className="space-y-1">
+                    {getPasswordStrength(password).requirements.map((req, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex items-center gap-2 text-xs transition-colors ${
+                          req.met ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {req.met ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <X className="w-3 h-3" />
+                        )}
+                        <span>{req.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
               )}
             </div>
 
