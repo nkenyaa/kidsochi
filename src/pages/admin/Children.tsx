@@ -13,6 +13,7 @@ import {
   Trash2,
   Link2,
   Unlink,
+  Mail,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -47,7 +48,7 @@ import {
   getParentChildLinks 
 } from '@/services/admin/assignments';
 import { fetchAllUsers, type AdminUserData } from '@/services/admin/users';
-
+import { InviteParentDialog } from '@/components/admin/InviteParentDialog';
 interface ChildData {
   id: string;
   full_name: string;
@@ -78,6 +79,7 @@ export default function AdminChildren() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [parentDialogOpen, setParentDialogOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [selectedChild, setSelectedChild] = useState<ChildData | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [selectedParentId, setSelectedParentId] = useState<string>('');
@@ -516,6 +518,17 @@ export default function AdminChildren() {
                               size="sm"
                               onClick={() => {
                                 setSelectedChild(child);
+                                setInviteDialogOpen(true);
+                              }}
+                            >
+                              <Mail className="w-4 h-4 mr-1" />
+                              Пригласить
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedChild(child);
                                 setSelectedGroupId(child.group_id || 'none');
                                 setAssignDialogOpen(true);
                               }}
@@ -811,6 +824,16 @@ export default function AdminChildren() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Invite Parent Dialog */}
+      {selectedChild && (
+        <InviteParentDialog
+          open={inviteDialogOpen}
+          onOpenChange={setInviteDialogOpen}
+          childId={selectedChild.id}
+          childName={selectedChild.full_name}
+        />
+      )}
     </AdminLayout>
   );
 }

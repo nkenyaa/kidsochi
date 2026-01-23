@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Button } from '@/components/ui/button';
@@ -18,8 +18,10 @@ import {
   Loader2,
   Check,
   X,
+  Gift,
 } from 'lucide-react';
 import { ChildSelectionStep } from '@/components/auth/ChildSelectionStep';
+import { supabase } from '@/integrations/supabase/client';
 
 // Validation schemas
 const emailSchema = z.string().email('Некорректный email адрес');
@@ -50,6 +52,7 @@ type AuthStep = 'credentials' | 'child-selection';
 
 const Auth = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { signIn, signUp, isAuthenticated, isLoading: authLoading, role } = useAuth();
   
   const [mode, setMode] = useState<AuthMode>('login');
@@ -61,6 +64,71 @@ const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newUserId, setNewUserId] = useState<string | null>(null);
+  
+  // Invitation handling
+  const invitationToken = searchParams.get('invite');
+  const [invitationInfo, setInvitationInfo] = useState<{
+    childName: string;
+    email: string;
+  } | null>(null);
+  const [loadingInvitation, setLoadingInvitation] = useState(!!invitationToken);
+
+  // Load invitation info if token is present
+  useEffect(() => {
+    if (invitationToken) {
+      setMode('signup'); // Force signup mode for invitations
+      loadInvitationInfo(invitationToken);
+    }
+  }, [invitationToken]);
+
+  const loadInvitationInfo = async (token: string) => {
+    try {
+      setLoadingInvitation(true);
+      
+      // We need to query via an edge function or public endpoint since RLS might block
+      // For now, we'll just proceed with the invitation flow
+      // The backend will validate the token during registration
+      
+      // Check the invitation via an unauthenticated query
+      const { data, error } = await supabase
+        .from('parent_invitations')
+        .select(`
+          email,
+          status,
+          expires_at,
+          children:child_id (full_name)
+        `)
+        .eq('token', token)
+        .eq('status', 'pending')
+        .single();
+
+      if (error || !data) {
+        console.log('Invitation not found or expired');
+        toast.error('Приглашение не найдено или срок действия истёк');
+        // Remove invalid token from URL
+        navigate('/auth', { replace: true });
+        return;
+      }
+
+      const expiresAt = new Date(data.expires_at);
+      if (expiresAt < new Date()) {
+        toast.error('Срок действия приглашения истёк');
+        navigate('/auth', { replace: true });
+        return;
+      }
+
+      setInvitationInfo({
+        childName: (data.children as any)?.full_name || 'вашего ребёнка',
+        email: data.email,
+      });
+      setEmail(data.email);
+      
+    } catch (err) {
+      console.error('Error loading invitation:', err);
+    } finally {
+      setLoadingInvitation(false);
+    }
+  };
 
   // Redirect if already authenticated (skip if we're in child selection step)
   useEffect(() => {
@@ -123,7 +191,8 @@ const Auth = () => {
           toast.success('Добро пожаловать!');
         }
       } else {
-        const { error, userId } = await signUp(email, password, fullName);
+        // Pass invitation token if present
+        const { error, userId } = await signUp(email, password, fullName, invitationToken || undefined);
         if (error) {
           if (error.message.includes('already registered')) {
             setErrors({ form: 'Пользователь с таким email уже существует' });
@@ -131,11 +200,17 @@ const Auth = () => {
             setErrors({ form: 'Ошибка регистрации. Попробуйте позже.' });
           }
         } else if (userId) {
-          // Store user ID for child selection
-          setNewUserId(userId);
-          // Show child selection step for new parents
-          setStep('child-selection');
-          toast.success('Регистрация успешна! Выберите ваших детей.');
+          // If registered via invitation, skip child selection (already linked)
+          if (invitationToken) {
+            toast.success('Регистрация успешна! Ваш ребёнок уже привязан к аккаунту.');
+            navigate('/onboarding/parent');
+          } else {
+            // Store user ID for child selection
+            setNewUserId(userId);
+            // Show child selection step for new parents
+            setStep('child-selection');
+            toast.success('Регистрация успешна! Выберите ваших детей.');
+          }
         }
       }
     } finally {
@@ -215,6 +290,27 @@ const Auth = () => {
         </button>
 
         <GlassCard className="p-8">
+          {/* Invitation banner */}
+          {invitationInfo && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 p-4 rounded-xl bg-gradient-to-r from-accent-cyan/10 to-accent-pink/10 border border-primary/20"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Gift className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <p className="font-medium text-sm">Приглашение для родителя</p>
+                  <p className="text-xs text-muted-foreground">
+                    Ребёнок: <span className="font-medium text-foreground">{invitationInfo.childName}</span>
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
           {/* Header */}
           <div className="text-center mb-8">
             <motion.div
@@ -226,12 +322,18 @@ const Auth = () => {
               <span className="text-white font-display font-bold text-3xl">K</span>
             </motion.div>
             <h1 className="font-display text-2xl font-bold text-foreground mb-2">
-              {mode === 'login' ? 'Вход в систему' : 'Регистрация'}
+              {invitationInfo 
+                ? 'Регистрация по приглашению' 
+                : mode === 'login' 
+                  ? 'Вход в систему' 
+                  : 'Регистрация'}
             </h1>
             <p className="text-muted-foreground">
-              {mode === 'login' 
-                ? 'Введите ваши данные для входа' 
-                : 'Создайте аккаунт для начала работы'}
+              {invitationInfo
+                ? 'Заполните данные для создания аккаунта'
+                : mode === 'login' 
+                  ? 'Введите ваши данные для входа' 
+                  : 'Создайте аккаунт для начала работы'}
             </p>
           </div>
 
