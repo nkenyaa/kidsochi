@@ -347,7 +347,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const signUp = async (email: string, password: string, fullName: string) => {
     const redirectUrl = `${window.location.origin}/`;
     
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -357,6 +357,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         },
       },
     });
+    
+    // After successful signup, call auto-assign-role edge function
+    if (!error && data.user) {
+      try {
+        await supabase.functions.invoke('auto-assign-role', {
+          body: { user_id: data.user.id, email },
+        });
+      } catch (roleError) {
+        console.error('Error auto-assigning role:', roleError);
+        // Don't fail signup if role assignment fails
+      }
+    }
     
     return { error };
   };
