@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   Menu,
   LogOut,
+  UserCog,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ interface NavItem {
 const mainNav: NavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Обзор' },
   { href: '/admin/users', icon: Users, label: 'Пользователи' },
+  { href: '/admin/roles', icon: UserCog, label: 'Роли' },
   { href: '/admin/branches', icon: MapPin, label: 'Филиалы' },
 ];
 

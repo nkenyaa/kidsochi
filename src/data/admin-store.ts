@@ -151,6 +151,7 @@ export const roleLabels: Record<UserRole, string> = {
   student: 'Ученик',
   teacher: 'Преподаватель',
   admin: 'Администратор',
+  master: 'Мастер',
 };
 
 export const targetingLabels: Record<NewsTargeting, string> = {

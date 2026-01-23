@@ -1,7 +1,7 @@
 // Kids Academy Type Definitions
 
 // User Roles
-export type UserRole = 'guest' | 'parent' | 'student' | 'teacher' | 'admin';
+export type UserRole = 'guest' | 'parent' | 'student' | 'teacher' | 'admin' | 'master';
 
 // Base User Interface
 export interface User {

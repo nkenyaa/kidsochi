@@ -25,9 +25,40 @@ export type Permission =
   | 'manage_faq'
   | 'send_notifications'
   | 'view_audit_logs'
-  | 'manage_consents';
+  | 'manage_consents'
+  | 'manage_admins'      // Master only: can assign/remove admin role
+  | 'assign_roles'       // Master/Admin: can assign teacher/parent roles
+  | 'assign_teachers'    // Admin: can assign teachers to groups
+  | 'assign_children';   // Admin: can assign children to groups
 
 // Role permissions map
+// Admin permissions (base for master too)
+const adminPermissions: Permission[] = [
+  'view_dashboard',
+  'view_schedule',
+  'view_homework',
+  'grade_homework',
+  'manage_homework',
+  'view_chat',
+  'send_messages',
+  'view_gallery',
+  'upload_photos',
+  'moderate_photos',
+  'view_news',
+  'manage_news',
+  'manage_users',
+  'manage_branches',
+  'manage_groups',
+  'manage_schedule',
+  'manage_faq',
+  'send_notifications',
+  'view_audit_logs',
+  'manage_consents',
+  'assign_roles',
+  'assign_teachers',
+  'assign_children',
+];
+
 const rolePermissions: Record<UserRole, Permission[]> = {
   guest: ['view_news', 'view_gallery'],
   parent: [
@@ -62,27 +93,10 @@ const rolePermissions: Record<UserRole, Permission[]> = {
     'view_news',
     'manage_news',
   ],
-  admin: [
-    'view_dashboard',
-    'view_schedule',
-    'view_homework',
-    'grade_homework',
-    'manage_homework',
-    'view_chat',
-    'send_messages',
-    'view_gallery',
-    'upload_photos',
-    'moderate_photos',
-    'view_news',
-    'manage_news',
-    'manage_users',
-    'manage_branches',
-    'manage_groups',
-    'manage_schedule',
-    'manage_faq',
-    'send_notifications',
-    'view_audit_logs',
-    'manage_consents',
+  admin: adminPermissions,
+  master: [
+    ...adminPermissions,
+    'manage_admins', // Only master can assign/remove admin role
   ],
 };
 
@@ -200,7 +214,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Get primary role (highest privilege)
   const getPrimaryRole = (roles: UserRole[]): UserRole => {
-    const priority: UserRole[] = ['admin', 'teacher', 'parent', 'student', 'guest'];
+    const priority: UserRole[] = ['master', 'admin', 'teacher', 'parent', 'student', 'guest'];
     for (const role of priority) {
       if (roles.includes(role)) return role;
     }
