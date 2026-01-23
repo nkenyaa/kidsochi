@@ -1,15 +1,53 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Filter, CheckCircle2, Clock, Circle, Send, BookOpen } from 'lucide-react';
+import { CheckCircle2, Clock, Circle, Send, BookOpen } from 'lucide-react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
+import { useAuth } from '@/contexts/AuthContext';
 import { HomeworkCard, HomeworkDetails } from '@/components/homework';
-import { 
-  homeworkStore, 
-  type ExtendedHomework, 
-  type HomeworkProgressStatus 
-} from '@/data/homework-store';
+import { useHomeworkWithProgress } from '@/hooks/useHomework';
+import type { HomeworkWithProgress } from '@/services/homework';
+import type { ExtendedHomework, HomeworkProgressStatus } from '@/data/homework-store';
+
+// Adapter function to convert service homework to UI format
+const adaptHomeworkForUI = (hw: HomeworkWithProgress): ExtendedHomework => ({
+  id: hw.id,
+  title: hw.title,
+  description: hw.description || '',
+  dueDate: hw.dueDate || new Date(),
+  groupId: hw.groupId || '',
+  attachments: hw.attachments,
+  createdAt: hw.createdAt,
+  status: 'published',
+  teacherId: hw.createdBy || '',
+  subject: 'Общее',
+  teacherName: '',
+  groupName: '',
+  submissions: hw.submission ? [{
+    id: hw.submission.id,
+    homeworkId: hw.submission.homeworkId,
+    studentId: hw.submission.childId,
+    content: hw.submission.content || '',
+    attachments: hw.submission.attachments,
+    submittedAt: hw.submission.submittedAt,
+    grade: hw.submission.grade ? parseInt(hw.submission.grade) : undefined,
+    feedback: hw.submission.feedback || undefined,
+    gradedAt: hw.submission.reviewedAt || undefined,
+  }] : [],
+});
+
+// Map service status to UI status
+const mapProgressStatus = (status: string): HomeworkProgressStatus => {
+  switch (status) {
+    case 'graded': return 'graded';
+    case 'submitted': return 'submitted';
+    case 'overdue': return 'not_started';
+    case 'pending': return 'not_started';
+    default: return 'not_started';
+  }
+};
 
 const statusFilters: { id: HomeworkProgressStatus | 'all'; label: string; icon: React.ElementType }[] = [
   { id: 'all', label: 'Все', icon: BookOpen },
@@ -21,22 +59,25 @@ const statusFilters: { id: HomeworkProgressStatus | 'all'; label: string; icon: 
 
 const Homework = () => {
   const { t } = useTranslation();
+  const { selectedChild } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState<HomeworkProgressStatus | 'all'>('all');
   const [selectedHomework, setSelectedHomework] = useState<ExtendedHomework | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
   
-  // Mock current student
-  const studentId = 'student-1';
-  const studentName = 'Маша Иванова';
+  // Get group ID and child ID from auth context
+  const groupId = selectedChild?.groupId || null;
+  const childId = selectedChild?.id || null;
+  const studentName = selectedChild?.firstName ? `${selectedChild.firstName} ${selectedChild.lastName}` : 'Ученик';
   
-  // Get homework with progress status
+  // Fetch homework with progress
+  const { data: rawHomework = [], isLoading, refetch } = useHomeworkWithProgress(groupId, childId);
+  
+  // Transform homework data for UI
   const homeworkList = useMemo(() => {
-    const list = homeworkStore.getHomework('group-3');
-    return list.map(hw => ({
-      ...hw,
-      progressStatus: homeworkStore.getProgressStatus(hw.id, studentId),
+    return rawHomework.map(hw => ({
+      ...adaptHomeworkForUI(hw),
+      progressStatus: mapProgressStatus(hw.progressStatus),
     }));
-  }, [refreshKey]);
+  }, [rawHomework]);
   
   // Filter homework
   const filteredHomework = useMemo(() => {
@@ -54,14 +95,14 @@ const Homework = () => {
   }, [homeworkList]);
   
   const handleSubmissionChange = () => {
-    setRefreshKey(k => k + 1);
+    refetch();
   };
   
   if (selectedHomework) {
     return (
       <HomeworkDetails
         homework={selectedHomework}
-        studentId={studentId}
+        studentId={childId || ''}
         studentName={studentName}
         onBack={() => setSelectedHomework(null)}
         onSubmissionChange={handleSubmissionChange}
@@ -115,42 +156,50 @@ const Homework = () => {
       
       {/* Main content */}
       <main className="p-4 space-y-3">
-        <AnimatePresence mode="popLayout">
-          {filteredHomework.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center justify-center py-16 text-center"
-            >
-              <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-4">
-                <BookOpen className="w-10 h-10 text-muted-foreground" />
-              </div>
-              <h3 className="font-semibold text-lg mb-1">Нет заданий</h3>
-              <p className="text-sm text-muted-foreground max-w-[250px]">
-                {selectedFilter === 'all' 
-                  ? 'Домашних заданий пока нет. Отдыхайте!'
-                  : 'Нет заданий с таким статусом'}
-              </p>
-            </motion.div>
-          ) : (
-            filteredHomework.map((homework, index) => (
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <Skeleton key={i} className="h-32 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <AnimatePresence mode="popLayout">
+            {filteredHomework.length === 0 ? (
               <motion.div
-                key={homework.id}
-                layout
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ delay: index * 0.05 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="flex flex-col items-center justify-center py-16 text-center"
               >
-                <HomeworkCard
-                  homework={homework}
-                  progressStatus={homework.progressStatus}
-                  onClick={() => setSelectedHomework(homework)}
-                />
+                <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-4">
+                  <BookOpen className="w-10 h-10 text-muted-foreground" />
+                </div>
+                <h3 className="font-semibold text-lg mb-1">Нет заданий</h3>
+                <p className="text-sm text-muted-foreground max-w-[250px]">
+                  {selectedFilter === 'all' 
+                    ? 'Домашних заданий пока нет. Отдыхайте!'
+                    : 'Нет заданий с таким статусом'}
+                </p>
               </motion.div>
-            ))
-          )}
-        </AnimatePresence>
+            ) : (
+              filteredHomework.map((homework, index) => (
+                <motion.div
+                  key={homework.id}
+                  layout
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ delay: index * 0.05 }}
+                >
+                  <HomeworkCard
+                    homework={homework}
+                    progressStatus={homework.progressStatus}
+                    onClick={() => setSelectedHomework(homework)}
+                  />
+                </motion.div>
+              ))
+            )}
+          </AnimatePresence>
+        )}
       </main>
       
       <GlassBottomNav />
