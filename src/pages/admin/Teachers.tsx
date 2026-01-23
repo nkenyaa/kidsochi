@@ -6,6 +6,9 @@ import {
   Users,
   Building2,
   Filter,
+  Baby,
+  UserPlus,
+  CheckSquare,
   Plus,
   Loader2,
   Link2,
@@ -53,15 +56,23 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { fetchAllGroups, fetchAllBranches, createGroup, updateGroup, deleteGroup, type GroupData, type BranchData } from '@/services/admin/groups';
 import { 
   assignTeacherToGroup, 
   removeTeacherFromGroup, 
-  getTeacherAssignments 
+  getTeacherAssignments,
+  getChildrenWithGroups 
 } from '@/services/admin/assignments';
 import { fetchAllUsers, type AdminUserData } from '@/services/admin/users';
+
+interface ChildData {
+  id: string;
+  full_name: string;
+  group_id: string | null;
+}
 
 interface TeacherGroupAssignment {
   teacher_id: string;
@@ -73,10 +84,16 @@ export default function AdminTeachers() {
   const [teachers, setTeachers] = useState<AdminUserData[]>([]);
   const [groups, setGroups] = useState<GroupData[]>([]);
   const [branches, setBranches] = useState<BranchData[]>([]);
+  const [children, setChildren] = useState<ChildData[]>([]);
   const [assignments, setAssignments] = useState<TeacherGroupAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
+
+  // Bulk assignment state
+  const [bulkAssignDialogOpen, setBulkAssignDialogOpen] = useState(false);
+  const [selectedTeachersForBulk, setSelectedTeachersForBulk] = useState<string[]>([]);
+  const [selectedGroupsForBulk, setSelectedGroupsForBulk] = useState<string[]>([]);
   
   // Dialog states
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
@@ -102,11 +119,12 @@ export default function AdminTeachers() {
   async function loadData() {
     try {
       setLoading(true);
-      const [usersData, groupsData, branchesData, assignmentsData] = await Promise.all([
+      const [usersData, groupsData, branchesData, assignmentsData, childrenData] = await Promise.all([
         fetchAllUsers(),
         fetchAllGroups(),
         fetchAllBranches(),
         getTeacherAssignments(),
+        getChildrenWithGroups(),
       ]);
 
       // Filter users who have teacher role
@@ -114,6 +132,7 @@ export default function AdminTeachers() {
       setGroups(groupsData);
       setBranches(branchesData);
       setAssignments(assignmentsData);
+      setChildren(childrenData);
     } catch (error) {
       console.error('Error loading data:', error);
       toast.error('Ошибка загрузки данных');
@@ -121,6 +140,16 @@ export default function AdminTeachers() {
       setLoading(false);
     }
   }
+
+  // Get children count per group
+  const getChildrenCountByGroup = (groupId: string) => {
+    return children.filter(c => c.group_id === groupId).length;
+  };
+
+  // Get teachers count per group  
+  const getTeachersCountByGroup = (groupId: string) => {
+    return assignments.filter(a => a.group_id === groupId).length;
+  };
 
   // Filter groups by selected branch
   const filteredGroups = useMemo(() => {
@@ -218,6 +247,56 @@ export default function AdminTeachers() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleBulkAssign() {
+    if (selectedTeachersForBulk.length === 0 || selectedGroupsForBulk.length === 0) {
+      toast.error('Выберите учителей и группы');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const newAssignments: TeacherGroupAssignment[] = [];
+      
+      for (const teacherId of selectedTeachersForBulk) {
+        for (const groupId of selectedGroupsForBulk) {
+          // Check if already assigned
+          const exists = assignments.some(a => a.teacher_id === teacherId && a.group_id === groupId);
+          if (!exists) {
+            await assignTeacherToGroup(teacherId, groupId, false);
+            newAssignments.push({ teacher_id: teacherId, group_id: groupId, is_primary: false });
+          }
+        }
+      }
+
+      setAssignments((prev) => [...prev, ...newAssignments]);
+      toast.success(`Назначено ${newAssignments.length} связей`);
+      setBulkAssignDialogOpen(false);
+      setSelectedTeachersForBulk([]);
+      setSelectedGroupsForBulk([]);
+    } catch (error) {
+      console.error('Error bulk assigning:', error);
+      toast.error('Ошибка массового назначения');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleTeacherForBulk(teacherId: string) {
+    setSelectedTeachersForBulk((prev) =>
+      prev.includes(teacherId)
+        ? prev.filter((id) => id !== teacherId)
+        : [...prev, teacherId]
+    );
+  }
+
+  function toggleGroupForBulk(groupId: string) {
+    setSelectedGroupsForBulk((prev) =>
+      prev.includes(groupId)
+        ? prev.filter((id) => id !== groupId)
+        : [...prev, groupId]
+    );
   }
 
   async function handleCreateGroup() {
@@ -350,10 +429,16 @@ export default function AdminTeachers() {
               Назначение учителей в группы
             </p>
           </div>
-          <Button onClick={() => setCreateGroupDialogOpen(true)} className="gap-2">
-            <Plus className="w-4 h-4" />
-            Создать группу
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setBulkAssignDialogOpen(true)} className="gap-2">
+              <UserPlus className="w-4 h-4" />
+              Массовое назначение
+            </Button>
+            <Button onClick={() => setCreateGroupDialogOpen(true)} className="gap-2">
+              <Plus className="w-4 h-4" />
+              Создать группу
+            </Button>
+          </div>
         </div>
 
         {/* Branch Filter & Groups Section */}
@@ -383,43 +468,62 @@ export default function AdminTeachers() {
               </div>
             </div>
             {filteredGroups.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {filteredGroups.map((group) => {
                   const branchName = getBranchName(group.branch_id);
+                  const childrenCount = getChildrenCountByGroup(group.id);
+                  const teachersCount = getTeachersCountByGroup(group.id);
                   return (
                     <div
                       key={group.id}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
+                      className="flex flex-col gap-2 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors group/card border"
                     >
-                      <span className="text-sm font-medium">{group.name}</span>
-                      {branchName && (
-                        <Badge variant="outline" className="text-xs ml-1">
-                          {branchName}
-                        </Badge>
-                      )}
-                      {group.age_range && (
-                        <span className="text-xs text-muted-foreground">({group.age_range})</span>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <MoreVertical className="w-3.5 h-3.5" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEditGroupDialog(group)}>
-                            <Pencil className="w-4 h-4 mr-2" />
-                            Редактировать
-                          </DropdownMenuItem>
-                          <DropdownMenuItem 
-                            className="text-destructive"
-                            onClick={() => openDeleteGroupDialog(group)}
-                          >
-                            <Trash2 className="w-4 h-4 mr-2" />
-                            Удалить
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">{group.name}</span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover/card:opacity-100 transition-opacity">
+                              <MoreVertical className="w-3.5 h-3.5" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditGroupDialog(group)}>
+                              <Pencil className="w-4 h-4 mr-2" />
+                              Редактировать
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              className="text-destructive"
+                              onClick={() => openDeleteGroupDialog(group)}
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Удалить
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {branchName && (
+                          <Badge variant="outline" className="text-xs">
+                            <Building2 className="w-3 h-3 mr-1" />
+                            {branchName}
+                          </Badge>
+                        )}
+                        {group.age_range && (
+                          <Badge variant="secondary" className="text-xs">
+                            {group.age_range}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                        <span className="flex items-center gap-1">
+                          <Baby className="w-3.5 h-3.5" />
+                          {childrenCount} {childrenCount === 1 ? 'ребёнок' : childrenCount < 5 ? 'ребёнка' : 'детей'}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <GraduationCap className="w-3.5 h-3.5" />
+                          {teachersCount} {teachersCount === 1 ? 'учитель' : teachersCount < 5 ? 'учителя' : 'учителей'}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -872,6 +976,156 @@ export default function AdminTeachers() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Bulk Assignment Dialog */}
+      <Dialog open={bulkAssignDialogOpen} onOpenChange={(open) => {
+        setBulkAssignDialogOpen(open);
+        if (!open) {
+          setSelectedTeachersForBulk([]);
+          setSelectedGroupsForBulk([]);
+        }
+      }}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckSquare className="w-5 h-5 text-primary" />
+              Массовое назначение
+            </DialogTitle>
+            <DialogDescription>
+              Выберите учителей и группы для массового назначения
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="grid md:grid-cols-2 gap-6 py-4">
+            {/* Teachers selection */}
+            <div>
+              <Label className="mb-3 block font-semibold">
+                Учителя ({selectedTeachersForBulk.length} выбрано)
+              </Label>
+              <div className="space-y-2 max-h-[300px] overflow-y-auto border rounded-lg p-2">
+                {teachers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">
+                    Нет доступных учителей
+                  </p>
+                ) : (
+                  teachers.map((teacher) => (
+                    <div
+                      key={teacher.id}
+                      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer"
+                      onClick={() => toggleTeacherForBulk(teacher.id)}
+                    >
+                      <Checkbox
+                        checked={selectedTeachersForBulk.includes(teacher.id)}
+                        onCheckedChange={() => toggleTeacherForBulk(teacher.id)}
+                      />
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={teacher.avatar_url || undefined} />
+                        <AvatarFallback className="text-xs">
+                          {(teacher.full_name || teacher.email).slice(0, 2).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">
+                          {teacher.full_name || teacher.email}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {teachers.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => {
+                    if (selectedTeachersForBulk.length === teachers.length) {
+                      setSelectedTeachersForBulk([]);
+                    } else {
+                      setSelectedTeachersForBulk(teachers.map(t => t.id));
+                    }
+                  }}
+                >
+                  {selectedTeachersForBulk.length === teachers.length ? 'Снять всё' : 'Выбрать всех'}
+                </Button>
+              )}
+            </div>
+
+            {/* Groups selection */}
+            <div>
+              <Label className="mb-3 block font-semibold">
+                Группы ({selectedGroupsForBulk.length} выбрано)
+              </Label>
+              <div className="space-y-2 max-h-[300px] overflow-y-auto border rounded-lg p-2">
+                {groups.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">
+                    Нет доступных групп
+                  </p>
+                ) : (
+                  groups.map((group) => (
+                    <div
+                      key={group.id}
+                      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer"
+                      onClick={() => toggleGroupForBulk(group.id)}
+                    >
+                      <Checkbox
+                        checked={selectedGroupsForBulk.includes(group.id)}
+                        onCheckedChange={() => toggleGroupForBulk(group.id)}
+                      />
+                      <div className="p-1.5 rounded-lg bg-primary/10">
+                        <Users className="w-4 h-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium">{group.name}</p>
+                        {group.age_range && (
+                          <p className="text-xs text-muted-foreground">{group.age_range}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {groups.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => {
+                    if (selectedGroupsForBulk.length === groups.length) {
+                      setSelectedGroupsForBulk([]);
+                    } else {
+                      setSelectedGroupsForBulk(groups.map(g => g.id));
+                    }
+                  }}
+                >
+                  {selectedGroupsForBulk.length === groups.length ? 'Снять всё' : 'Выбрать все'}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setBulkAssignDialogOpen(false);
+                setSelectedTeachersForBulk([]);
+                setSelectedGroupsForBulk([]);
+              }}
+              disabled={saving}
+            >
+              Отмена
+            </Button>
+            <Button
+              onClick={handleBulkAssign}
+              disabled={saving || selectedTeachersForBulk.length === 0 || selectedGroupsForBulk.length === 0}
+            >
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Назначить ({selectedTeachersForBulk.length} × {selectedGroupsForBulk.length})
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }
