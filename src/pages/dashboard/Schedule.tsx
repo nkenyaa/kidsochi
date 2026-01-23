@@ -2,8 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { useTranslation } from '@/i18n';
 import { useAuth } from '@/contexts/AuthContext';
-import { mockBranches, mockChildren } from '@/data/mock';
-import { generateWeekSchedule, type ScheduleEvent } from '@/data/schedule-mock';
+import { useWeekSchedule, useMonthSchedule, useTodaySchedule } from '@/hooks/useSchedule';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   ViewSwitcher,
   DateNavigation,
@@ -14,6 +14,26 @@ import {
   ScheduleEventDetails,
   type ViewType,
 } from '@/components/schedule';
+import type { ScheduleEvent as ServiceScheduleEvent } from '@/services/schedule';
+import type { ScheduleEvent as MockScheduleEvent } from '@/data/schedule-mock';
+
+// Adapter function to convert service event to mock event format for components
+const adaptEventForUI = (event: ServiceScheduleEvent): MockScheduleEvent => ({
+  id: event.id,
+  title: event.title,
+  description: event.description || '',
+  startTime: event.startTime,
+  endTime: event.endTime,
+  location: event.location || '',
+  type: event.eventType as any,
+  groupId: event.groupId || '',
+  subject: event.title, // Using title as subject for now
+  teacherName: '', // Will be populated from join in future
+  teacherId: event.createdBy || '',
+  room: event.location || '',
+  branchId: '', // Will be populated from group in future
+  color: 'cyan', // Default color
+});
 
 const Schedule = () => {
   const { t } = useTranslation();
@@ -22,14 +42,38 @@ const Schedule = () => {
   // View state
   const [currentView, setCurrentView] = useState<ViewType>('week');
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<MockScheduleEvent | null>(null);
   
   // Filter state
   const [selectedChildId, setSelectedChildId] = useState<string>('all');
   const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
   
-  // Generate mock schedule
-  const events = useMemo(() => generateWeekSchedule('group-3'), []);
+  // Get group ID from selected child
+  const groupId = selectedChild?.groupId || null;
+  
+  // Fetch schedule based on view
+  const { data: weekEvents = [], isLoading: weekLoading } = useWeekSchedule(groupId, currentDate);
+  const { data: monthEvents = [], isLoading: monthLoading } = useMonthSchedule(groupId, currentDate);
+  const { data: todayEvents = [], isLoading: todayLoading } = useTodaySchedule(groupId);
+  
+  // Select events based on view and adapt for UI
+  const events = useMemo(() => {
+    let rawEvents: ServiceScheduleEvent[];
+    switch (currentView) {
+      case 'day':
+        rawEvents = todayEvents;
+        break;
+      case 'week':
+        rawEvents = weekEvents;
+        break;
+      case 'month':
+        rawEvents = monthEvents;
+        break;
+      default:
+        rawEvents = weekEvents;
+    }
+    return rawEvents.map(adaptEventForUI);
+  }, [currentView, todayEvents, weekEvents, monthEvents]);
   
   // Filter events
   const filteredEvents = useMemo(() => {
@@ -39,6 +83,7 @@ const Schedule = () => {
     });
   }, [events, selectedBranchId]);
   
+  const isLoading = currentView === 'day' ? todayLoading : currentView === 'week' ? weekLoading : monthLoading;
   const hasActiveFilters = selectedChildId !== 'all' || selectedBranchId !== 'all';
   
   const handleDayClick = (date: Date) => {
@@ -46,6 +91,10 @@ const Schedule = () => {
     if (currentView === 'month') {
       setCurrentView('week');
     }
+  };
+  
+  const handleEventClick = (event: MockScheduleEvent) => {
+    setSelectedEvent(event);
   };
 
   return (
@@ -71,10 +120,10 @@ const Schedule = () => {
         {/* Filters */}
         <ScheduleFilters
           variant="parent"
-          children={mockChildren}
+          children={[]}
           selectedChildId={selectedChildId}
           onChildChange={setSelectedChildId}
-          branches={mockBranches}
+          branches={[]}
           selectedBranchId={selectedBranchId}
           onBranchChange={setSelectedBranchId}
           hasActiveFilters={hasActiveFilters}
@@ -84,30 +133,41 @@ const Schedule = () => {
           }}
         />
         
-        {/* Views */}
-        {currentView === 'day' && (
-          <DayView
-            events={filteredEvents}
-            currentDate={currentDate}
-            onEventClick={setSelectedEvent}
-          />
-        )}
-        
-        {currentView === 'week' && (
-          <WeekView
-            events={filteredEvents}
-            currentDate={currentDate}
-            onEventClick={setSelectedEvent}
-            onDayClick={handleDayClick}
-          />
-        )}
-        
-        {currentView === 'month' && (
-          <MonthView
-            events={filteredEvents}
-            currentDate={currentDate}
-            onDayClick={handleDayClick}
-          />
+        {/* Loading state */}
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <Skeleton key={i} className="h-24 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* Views */}
+            {currentView === 'day' && (
+              <DayView
+                events={filteredEvents}
+                currentDate={currentDate}
+                onEventClick={handleEventClick}
+              />
+            )}
+            
+            {currentView === 'week' && (
+              <WeekView
+                events={filteredEvents}
+                currentDate={currentDate}
+                onEventClick={handleEventClick}
+                onDayClick={handleDayClick}
+              />
+            )}
+            
+            {currentView === 'month' && (
+              <MonthView
+                events={filteredEvents}
+                currentDate={currentDate}
+                onDayClick={handleDayClick}
+              />
+            )}
+          </>
         )}
       </main>
       

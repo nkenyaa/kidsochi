@@ -1,13 +1,38 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, Users, Shield, Search, Bell, BellOff } from 'lucide-react';
+import { MessageCircle, Users, Shield, Search } from 'lucide-react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
+import { useAuth } from '@/contexts/AuthContext';
 import { ChatRoomCard, ChatConversation } from '@/components/chat';
-import { chatStore, type ExtendedChatRoom, type ThreadType } from '@/data/chat-store';
+import { useChatRooms, useTotalUnreadCount } from '@/hooks/useChat';
+import type { ChatRoom as ServiceChatRoom, ThreadType } from '@/services/chat';
+import type { ExtendedChatRoom, ThreadType as MockThreadType } from '@/data/chat-store';
+
+// Adapter function to convert service room to UI format
+const adaptRoomForUI = (room: ServiceChatRoom): ExtendedChatRoom => ({
+  id: room.id,
+  name: room.name || 'Чат',
+  type: room.roomType as MockThreadType,
+  participants: [],
+  unreadCount: room.unreadCount,
+  createdAt: room.createdAt,
+  updatedAt: room.lastMessage?.createdAt || room.createdAt,
+  lastMessage: room.lastMessage ? {
+    id: room.lastMessage.id,
+    roomId: room.lastMessage.roomId,
+    senderId: room.lastMessage.senderId,
+    content: room.lastMessage.content,
+    attachments: room.lastMessage.attachments,
+    isRead: room.lastMessage.isRead,
+    createdAt: room.lastMessage.createdAt,
+  } : undefined,
+  description: '',
+  isOnline: false,
+});
 
 const threadFilters: { id: ThreadType | 'all'; label: string; icon: React.ElementType }[] = [
   { id: 'all', label: 'Все', icon: MessageCircle },
@@ -18,19 +43,23 @@ const threadFilters: { id: ThreadType | 'all'; label: string; icon: React.Elemen
 
 const Chat = () => {
   const { t } = useTranslation();
+  const { user, profile } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState<ThreadType | 'all'>('all');
   const [selectedRoom, setSelectedRoom] = useState<ExtendedChatRoom | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [refreshKey, setRefreshKey] = useState(0);
   
-  // Mock current user (parent)
-  const currentUserId = 'parent-1';
-  const currentUserName = 'Анна Иванова';
+  // Get current user info from auth
+  const currentUserId = user?.id || '';
+  const currentUserName = profile?.full_name || 'Пользователь';
   const currentUserRole = 'parent' as const;
   
-  // Get rooms
+  // Fetch chat rooms
+  const { data: rawRooms = [], isLoading, refetch } = useChatRooms(currentUserId);
+  const { data: totalUnread = 0 } = useTotalUnreadCount(currentUserId);
+  
+  // Transform and filter rooms
   const rooms = useMemo(() => {
-    let list = chatStore.getRooms(currentUserId);
+    let list = rawRooms.map(adaptRoomForUI);
     
     if (selectedFilter !== 'all') {
       list = list.filter(r => r.type === selectedFilter);
@@ -39,15 +68,12 @@ const Chat = () => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       list = list.filter(r => 
-        r.name.toLowerCase().includes(query) ||
-        r.description?.toLowerCase().includes(query)
+        r.name.toLowerCase().includes(query)
       );
     }
     
     return list;
-  }, [currentUserId, selectedFilter, searchQuery, refreshKey]);
-  
-  const totalUnread = chatStore.getTotalUnreadCount(currentUserId);
+  }, [rawRooms, selectedFilter, searchQuery]);
   
   if (selectedRoom) {
     return (
@@ -58,7 +84,7 @@ const Chat = () => {
         currentUserRole={currentUserRole}
         onBack={() => {
           setSelectedRoom(null);
-          setRefreshKey(k => k + 1);
+          refetch();
         }}
       />
     );
@@ -121,42 +147,50 @@ const Chat = () => {
       
       {/* Chat list */}
       <main className="p-4 space-y-3">
-        <AnimatePresence mode="popLayout">
-          {rooms.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center justify-center py-16 text-center"
-            >
-              <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-4">
-                <MessageCircle className="w-10 h-10 text-muted-foreground" />
-              </div>
-              <h3 className="font-semibold text-lg mb-1">Нет чатов</h3>
-              <p className="text-sm text-muted-foreground max-w-[250px]">
-                {searchQuery 
-                  ? 'По вашему запросу ничего не найдено'
-                  : 'Здесь появятся ваши переписки с педагогами'}
-              </p>
-            </motion.div>
-          ) : (
-            rooms.map((room, index) => (
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <Skeleton key={i} className="h-20 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <AnimatePresence mode="popLayout">
+            {rooms.length === 0 ? (
               <motion.div
-                key={room.id}
-                layout
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ delay: index * 0.05 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="flex flex-col items-center justify-center py-16 text-center"
               >
-                <ChatRoomCard
-                  room={room}
-                  currentUserId={currentUserId}
-                  onClick={() => setSelectedRoom(room)}
-                />
+                <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-4">
+                  <MessageCircle className="w-10 h-10 text-muted-foreground" />
+                </div>
+                <h3 className="font-semibold text-lg mb-1">Нет чатов</h3>
+                <p className="text-sm text-muted-foreground max-w-[250px]">
+                  {searchQuery 
+                    ? 'По вашему запросу ничего не найдено'
+                    : 'Здесь появятся ваши переписки с педагогами'}
+                </p>
               </motion.div>
-            ))
-          )}
-        </AnimatePresence>
+            ) : (
+              rooms.map((room, index) => (
+                <motion.div
+                  key={room.id}
+                  layout
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ delay: index * 0.05 }}
+                >
+                  <ChatRoomCard
+                    room={room}
+                    currentUserId={currentUserId}
+                    onClick={() => setSelectedRoom(room)}
+                  />
+                </motion.div>
+              ))
+            )}
+          </AnimatePresence>
+        )}
       </main>
       
       <GlassBottomNav />

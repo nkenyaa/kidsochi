@@ -2,13 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, MoreVertical, Phone, Info, Send, Paperclip, 
-  Image, X, Check, CheckCheck, Clock, AlertTriangle,
-  Calendar, BookOpen, UserMinus, Flag, Ban, VolumeX
+  X, Check, CheckCheck, Clock, 
+  Calendar, BookOpen, UserMinus, Flag, Ban, VolumeX, Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { GlassCard } from '@/components/ui/glass-card';
-import { Chip } from '@/components/ui/chip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,16 +24,12 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
-import { 
-  chatStore, 
-  type ExtendedChatRoom, 
-  type ExtendedChatMessage,
-  type QuickActionType,
-  quickActionLabels,
-} from '@/data/chat-store';
+import { useChatMessages, useSendMessage, useRealtimeMessages } from '@/hooks/useChat';
 import { toast } from '@/hooks/use-toast';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
 import { ru } from 'date-fns/locale';
+import type { ExtendedChatRoom } from '@/data/chat-store';
+import type { ChatMessage } from '@/services/chat';
 
 interface ChatConversationProps {
   room: ExtendedChatRoom;
@@ -44,6 +38,15 @@ interface ChatConversationProps {
   currentUserRole: 'parent' | 'teacher' | 'admin';
   onBack: () => void;
 }
+
+type QuickActionType = 'meeting_request' | 'homework_question' | 'absence_report' | 'schedule_question';
+
+const quickActionLabels: Record<QuickActionType, { label: string; template: string }> = {
+  meeting_request: { label: 'Встреча', template: 'Здравствуйте! Хотел(а) бы договориться о встрече.' },
+  homework_question: { label: 'Домашнее задание', template: 'Здравствуйте! У меня вопрос по домашнему заданию.' },
+  absence_report: { label: 'Отсутствие', template: 'Здравствуйте! Хочу сообщить об отсутствии ребёнка.' },
+  schedule_question: { label: 'Расписание', template: 'Здравствуйте! Вопрос по расписанию.' },
+};
 
 const quickActions: QuickActionType[] = [
   'meeting_request',
@@ -60,39 +63,46 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
   onBack,
 }) => {
   const { t } = useTranslation();
-  const [messages, setMessages] = useState<ExtendedChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [showQuickActions, setShowQuickActions] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [reportingMessageId, setReportingMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
-  const canWrite = room.type !== 'class_announcement' || room.canWrite;
-  const autoReply = chatStore.getAutoReply(room.id);
+  const canWrite = room.type !== 'class_announcement';
   
-  useEffect(() => {
-    setMessages(chatStore.getMessages(room.id));
-    chatStore.markRoomAsRead(room.id);
-  }, [room.id]);
+  // Fetch messages
+  const { data: messages = [], isLoading, refetch } = useChatMessages(room.id);
+  const sendMessageMutation = useSendMessage();
+  
+  // Setup realtime subscription
+  useRealtimeMessages(room.id, () => {
+    refetch();
+  });
   
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
   
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!inputValue.trim()) return;
     
-    const newMessage = chatStore.sendMessage(
-      room.id,
-      currentUserId,
-      currentUserName,
-      currentUserRole,
-      inputValue.trim()
-    );
-    
-    setMessages(prev => [...prev, newMessage]);
-    setInputValue('');
-    setShowQuickActions(false);
+    try {
+      await sendMessageMutation.mutateAsync({
+        roomId: room.id,
+        senderId: currentUserId,
+        content: inputValue.trim(),
+      });
+      
+      setInputValue('');
+      setShowQuickActions(false);
+    } catch (error) {
+      toast({
+        title: 'Ошибка',
+        description: 'Не удалось отправить сообщение',
+        variant: 'destructive',
+      });
+    }
   };
   
   const handleQuickAction = (actionType: QuickActionType) => {
@@ -108,7 +118,6 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
   
   const submitReport = (reason: string) => {
     if (reportingMessageId) {
-      chatStore.reportMessage(reportingMessageId, reason);
       toast({
         title: 'Жалоба отправлена',
         description: 'Мы рассмотрим ваше обращение в ближайшее время',
@@ -119,14 +128,13 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
   };
   
   const formatMessageTime = (date: Date) => {
-    return format(new Date(date), 'HH:mm');
+    return format(date, 'HH:mm');
   };
   
   const formatDateSeparator = (date: Date) => {
-    const d = new Date(date);
-    if (isToday(d)) return 'Сегодня';
-    if (isYesterday(d)) return 'Вчера';
-    return format(d, 'd MMMM', { locale: ru });
+    if (isToday(date)) return 'Сегодня';
+    if (isYesterday(date)) return 'Вчера';
+    return format(date, 'd MMMM', { locale: ru });
   };
   
   const getQuickActionIcon = (type: QuickActionType) => {
@@ -139,12 +147,12 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
   };
   
   // Group messages by date
-  const groupedMessages: { date: Date; messages: ExtendedChatMessage[] }[] = [];
+  const groupedMessages: { date: Date; messages: ChatMessage[] }[] = [];
   messages.forEach(msg => {
-    const msgDate = new Date(msg.createdAt);
+    const msgDate = msg.createdAt;
     const lastGroup = groupedMessages[groupedMessages.length - 1];
     
-    if (!lastGroup || !isSameDay(new Date(lastGroup.date), msgDate)) {
+    if (!lastGroup || !isSameDay(lastGroup.date, msgDate)) {
       groupedMessages.push({ date: msgDate, messages: [msg] });
     } else {
       lastGroup.messages.push(msg);
@@ -167,7 +175,7 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
             </Button>
             
             <div className="flex-1 min-w-0">
-              <h1 className="font-semibold truncate">{room.name}</h1>
+              <h1 className="font-semibold truncate">{room.name || 'Чат'}</h1>
               <p className="text-xs text-muted-foreground">
                 {room.isOnline ? (
                   <span className="text-accent-green">В сети</span>
@@ -213,130 +221,77 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
       
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Auto-reply notice */}
-        {autoReply && (
-          <div className="flex justify-center">
-            <div className="px-4 py-2 rounded-xl bg-accent-yellow/10 border border-accent-yellow/20 text-sm text-center">
-              <Clock className="w-4 h-4 inline mr-2 text-accent-yellow" />
-              {autoReply}
-            </div>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
-        )}
-        
-        {groupedMessages.map((group, groupIdx) => (
-          <div key={groupIdx} className="space-y-3">
-            {/* Date separator */}
-            <div className="flex justify-center">
-              <span className="px-3 py-1 rounded-full bg-muted text-xs text-muted-foreground">
-                {formatDateSeparator(group.date)}
-              </span>
-            </div>
-            
-            {/* Messages */}
-            {group.messages.map((msg, msgIdx) => {
-              const isOwn = msg.senderId === currentUserId;
-              const isSystem = msg.isSystemMessage;
+        ) : (
+          groupedMessages.map((group, groupIdx) => (
+            <div key={groupIdx} className="space-y-3">
+              {/* Date separator */}
+              <div className="flex justify-center">
+                <span className="px-3 py-1 rounded-full bg-muted text-xs text-muted-foreground">
+                  {formatDateSeparator(group.date)}
+                </span>
+              </div>
               
-              if (isSystem) {
+              {/* Messages */}
+              {group.messages.map((msg) => {
+                const isOwn = msg.senderId === currentUserId;
+                
                 return (
-                  <div key={msg.id} className="flex justify-center">
-                    <div className="max-w-[90%] px-4 py-3 rounded-xl bg-muted/50 text-sm text-center whitespace-pre-wrap">
-                      {msg.content}
-                    </div>
-                  </div>
-                );
-              }
-              
-              return (
-                <motion.div
-                  key={msg.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={cn('flex', isOwn ? 'justify-end' : 'justify-start')}
-                >
-                  <div
-                    className={cn(
-                      'max-w-[80%] px-4 py-3 rounded-2xl relative group',
-                      isOwn 
-                        ? 'bg-primary text-primary-foreground rounded-br-md'
-                        : 'glass rounded-bl-md'
-                    )}
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={cn('flex', isOwn ? 'justify-end' : 'justify-start')}
                   >
-                    {/* Quick action badge */}
-                    {msg.quickActionType && (
+                    <div
+                      className={cn(
+                        'max-w-[80%] px-4 py-3 rounded-2xl relative group',
+                        isOwn 
+                          ? 'bg-primary text-primary-foreground rounded-br-md'
+                          : 'glass rounded-bl-md'
+                      )}
+                    >
+                      <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                      
+                      {/* Time and status */}
                       <div className={cn(
-                        'text-xs font-medium mb-1 flex items-center gap-1',
-                        isOwn ? 'text-primary-foreground/70' : 'text-accent-cyan'
+                        'flex items-center gap-1 mt-1',
+                        isOwn ? 'justify-end' : 'justify-start'
                       )}>
-                        {React.createElement(getQuickActionIcon(msg.quickActionType), { className: 'w-3 h-3' })}
-                        {quickActionLabels[msg.quickActionType].label}
+                        <span className={cn(
+                          'text-[10px]',
+                          isOwn ? 'text-primary-foreground/60' : 'text-muted-foreground'
+                        )}>
+                          {formatMessageTime(msg.createdAt)}
+                        </span>
+                        {isOwn && (
+                          msg.isRead ? (
+                            <CheckCheck className="w-3.5 h-3.5 text-accent-cyan" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5 text-primary-foreground/60" />
+                          )
+                        )}
                       </div>
-                    )}
-                    
-                    {/* Sender name for group chats */}
-                    {!isOwn && room.type !== 'direct' && (
-                      <p className="text-xs font-medium text-accent-purple mb-1">
-                        {msg.senderName}
-                      </p>
-                    )}
-                    
-                    <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                    
-                    {/* Attachments */}
-                    {msg.attachments && msg.attachments.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        {msg.attachments.map(att => (
-                          <div
-                            key={att.id}
-                            className={cn(
-                              'flex items-center gap-2 px-3 py-2 rounded-lg text-sm',
-                              isOwn ? 'bg-primary-foreground/10' : 'bg-muted/50'
-                            )}
-                          >
-                            <Paperclip className="w-4 h-4" />
-                            <span className="truncate">{att.name}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    
-                    {/* Time and status */}
-                    <div className={cn(
-                      'flex items-center gap-1 mt-1',
-                      isOwn ? 'justify-end' : 'justify-start'
-                    )}>
-                      <span className={cn(
-                        'text-[10px]',
-                        isOwn ? 'text-primary-foreground/60' : 'text-muted-foreground'
-                      )}>
-                        {formatMessageTime(new Date(msg.createdAt))}
-                      </span>
-                      {isOwn && (
-                        msg.status === 'read' ? (
-                          <CheckCheck className="w-3.5 h-3.5 text-accent-cyan" />
-                        ) : msg.status === 'delivered' ? (
-                          <CheckCheck className="w-3.5 h-3.5 text-primary-foreground/60" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5 text-primary-foreground/60" />
-                        )
+                      
+                      {/* Report button */}
+                      {!isOwn && (
+                        <button
+                          onClick={() => handleReport(msg.id)}
+                          className="absolute -right-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg hover:bg-muted"
+                        >
+                          <Flag className="w-4 h-4 text-muted-foreground" />
+                        </button>
                       )}
                     </div>
-                    
-                    {/* Report button (hidden until hover) */}
-                    {!isOwn && (
-                      <button
-                        onClick={() => handleReport(msg.id)}
-                        className="absolute -right-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg hover:bg-muted"
-                      >
-                        <Flag className="w-4 h-4 text-muted-foreground" />
-                      </button>
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        ))}
+                  </motion.div>
+                );
+              })}
+            </div>
+          ))
+        )}
         
         <div ref={messagesEndRef} />
       </div>
@@ -400,9 +355,13 @@ export const ChatConversation: React.FC<ChatConversationProps> = ({
               size="icon"
               className="rounded-xl flex-shrink-0"
               onClick={handleSend}
-              disabled={!inputValue.trim()}
+              disabled={!inputValue.trim() || sendMessageMutation.isPending}
             >
-              <Send className="w-5 h-5" />
+              {sendMessageMutation.isPending ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Send className="w-5 h-5" />
+              )}
             </Button>
           </div>
         </div>
