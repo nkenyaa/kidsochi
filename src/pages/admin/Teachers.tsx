@@ -4,6 +4,8 @@ import {
   GraduationCap,
   Search,
   Users,
+  Building2,
+  Filter,
   Plus,
   Loader2,
   Link2,
@@ -53,7 +55,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { fetchAllGroups, createGroup, updateGroup, deleteGroup, type GroupData } from '@/services/admin/groups';
+import { fetchAllGroups, fetchAllBranches, createGroup, updateGroup, deleteGroup, type GroupData, type BranchData } from '@/services/admin/groups';
 import { 
   assignTeacherToGroup, 
   removeTeacherFromGroup, 
@@ -70,9 +72,11 @@ interface TeacherGroupAssignment {
 export default function AdminTeachers() {
   const [teachers, setTeachers] = useState<AdminUserData[]>([]);
   const [groups, setGroups] = useState<GroupData[]>([]);
+  const [branches, setBranches] = useState<BranchData[]>([]);
   const [assignments, setAssignments] = useState<TeacherGroupAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
   
   // Dialog states
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
@@ -98,15 +102,17 @@ export default function AdminTeachers() {
   async function loadData() {
     try {
       setLoading(true);
-      const [usersData, groupsData, assignmentsData] = await Promise.all([
+      const [usersData, groupsData, branchesData, assignmentsData] = await Promise.all([
         fetchAllUsers(),
         fetchAllGroups(),
+        fetchAllBranches(),
         getTeacherAssignments(),
       ]);
 
       // Filter users who have teacher role
       setTeachers(usersData.filter(u => u.roles.includes('teacher')));
       setGroups(groupsData);
+      setBranches(branchesData);
       setAssignments(assignmentsData);
     } catch (error) {
       console.error('Error loading data:', error);
@@ -116,12 +122,36 @@ export default function AdminTeachers() {
     }
   }
 
+  // Filter groups by selected branch
+  const filteredGroups = useMemo(() => {
+    if (selectedBranchFilter === 'all') return groups;
+    return groups.filter(g => g.branch_id === selectedBranchFilter);
+  }, [groups, selectedBranchFilter]);
+
+  // Helper to get branch name
+  const getBranchName = (branchId: string | null) => {
+    if (!branchId) return null;
+    return branches.find(b => b.id === branchId)?.name || null;
+  };
+
   const filteredTeachers = useMemo(() => {
     return teachers.filter((teacher) => {
       const name = teacher.full_name || teacher.email;
-      return name.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = name.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      // If branch filter is active, filter teachers by their assigned groups
+      if (selectedBranchFilter !== 'all') {
+        const teacherAssignments = assignments.filter(a => a.teacher_id === teacher.id);
+        const hasGroupInBranch = teacherAssignments.some(a => {
+          const group = groups.find(g => g.id === a.group_id);
+          return group?.branch_id === selectedBranchFilter;
+        });
+        return matchesSearch && hasGroupInBranch;
+      }
+      
+      return matchesSearch;
     });
-  }, [teachers, searchQuery]);
+  }, [teachers, searchQuery, selectedBranchFilter, assignments, groups]);
 
   // Get groups assigned to a specific teacher
   const getAssignedGroups = (teacherId: string) => {
@@ -326,52 +356,83 @@ export default function AdminTeachers() {
           </Button>
         </div>
 
-        {/* Groups Section */}
-        {groups.length > 0 && (
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold flex items-center gap-2">
-                  <Users className="w-5 h-5 text-primary" />
-                  Группы ({groups.length})
-                </h2>
+        {/* Branch Filter & Groups Section */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <h2 className="font-semibold flex items-center gap-2">
+                <Users className="w-5 h-5 text-primary" />
+                Группы ({filteredGroups.length}{selectedBranchFilter !== 'all' ? ` из ${groups.length}` : ''})
+              </h2>
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-muted-foreground" />
+                <Select value={selectedBranchFilter} onValueChange={setSelectedBranchFilter}>
+                  <SelectTrigger className="w-[200px]">
+                    <Building2 className="w-4 h-4 mr-2" />
+                    <SelectValue placeholder="Все филиалы" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Все филиалы</SelectItem>
+                    {branches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
+            {filteredGroups.length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {groups.map((group) => (
-                  <div
-                    key={group.id}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
-                  >
-                    <span className="text-sm font-medium">{group.name}</span>
-                    {group.age_range && (
-                      <span className="text-xs text-muted-foreground">({group.age_range})</span>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEditGroupDialog(group)}>
-                          <Pencil className="w-4 h-4 mr-2" />
-                          Редактировать
-                        </DropdownMenuItem>
-                        <DropdownMenuItem 
-                          className="text-destructive"
-                          onClick={() => openDeleteGroupDialog(group)}
-                        >
-                          <Trash2 className="w-4 h-4 mr-2" />
-                          Удалить
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ))}
+                {filteredGroups.map((group) => {
+                  const branchName = getBranchName(group.branch_id);
+                  return (
+                    <div
+                      key={group.id}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
+                    >
+                      <span className="text-sm font-medium">{group.name}</span>
+                      {branchName && (
+                        <Badge variant="outline" className="text-xs ml-1">
+                          {branchName}
+                        </Badge>
+                      )}
+                      {group.age_range && (
+                        <span className="text-xs text-muted-foreground">({group.age_range})</span>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openEditGroupDialog(group)}>
+                            <Pencil className="w-4 h-4 mr-2" />
+                            Редактировать
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            className="text-destructive"
+                            onClick={() => openDeleteGroupDialog(group)}
+                          >
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            Удалить
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  );
+                })}
               </div>
-            </CardContent>
-          </Card>
-        )}
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                {selectedBranchFilter !== 'all' 
+                  ? 'Нет групп в выбранном филиале'
+                  : 'Группы не созданы'}
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
