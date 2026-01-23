@@ -60,6 +60,7 @@ const AdminNotifications = lazy(() => import("./pages/admin/Notifications"));
 const AdminConsents = lazy(() => import("./pages/admin/Consents"));
 const AdminAudit = lazy(() => import("./pages/admin/Audit"));
 const AdminRoles = lazy(() => import("./pages/admin/Roles"));
+const AdminChildren = lazy(() => import("./pages/admin/Children"));
 
 // Guest Concierge
 const GuestConcierge = lazy(() => import("./pages/GuestConcierge"));
@@ -250,6 +251,11 @@ const App = () => (
             <Route path="/admin/roles" element={
               <ProtectedRoute allowedRoles={['admin', 'master']} requiredPermission="assign_roles">
                 <AdminRoles />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/children" element={
+              <ProtectedRoute allowedRoles={['admin', 'master']} requiredPermission="assign_children">
+                <AdminChildren />
               </ProtectedRoute>
             } />
 
