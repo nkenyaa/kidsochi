@@ -823,6 +823,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_master: { Args: { _user_id: string }; Returns: boolean }
       is_parent_of: {
         Args: { _child_id: string; _user_id: string }
         Returns: boolean

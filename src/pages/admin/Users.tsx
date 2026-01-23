@@ -69,6 +69,7 @@ const roleColors: Record<UserRole, string> = {
   student: 'bg-accent-cyan/15 text-accent-cyan',
   teacher: 'bg-accent-purple/15 text-accent-purple',
   admin: 'bg-accent-pink/15 text-accent-pink',
+  master: 'bg-accent-yellow/15 text-accent-yellow',
 };
 
 const AdminUsers: React.FC = () => {

@@ -59,6 +59,7 @@ const AdminFAQ = lazy(() => import("./pages/admin/FAQ"));
 const AdminNotifications = lazy(() => import("./pages/admin/Notifications"));
 const AdminConsents = lazy(() => import("./pages/admin/Consents"));
 const AdminAudit = lazy(() => import("./pages/admin/Audit"));
+const AdminRoles = lazy(() => import("./pages/admin/Roles"));
 
 // Guest Concierge
 const GuestConcierge = lazy(() => import("./pages/GuestConcierge"));
@@ -110,7 +111,7 @@ const App = () => (
               </ProtectedRoute>
             } />
             <Route path="/onboarding/admin" element={
-              <ProtectedRoute allowedRoles={['admin']} requireOnboarding={false}>
+              <ProtectedRoute allowedRoles={['admin', 'master']} requireOnboarding={false}>
                 <AdminOnboarding />
               </ProtectedRoute>
             } />
@@ -197,53 +198,58 @@ const App = () => (
 
             {/* Admin Routes */}
             <Route path="/admin" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminDashboard />
               </ProtectedRoute>
             } />
             <Route path="/admin/users" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminUsers />
               </ProtectedRoute>
             } />
             <Route path="/admin/branches" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminBranches />
               </ProtectedRoute>
             } />
             <Route path="/admin/news" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminNews />
               </ProtectedRoute>
             } />
             <Route path="/admin/schedule" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminSchedule />
               </ProtectedRoute>
             } />
             <Route path="/admin/albums" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminAlbums />
               </ProtectedRoute>
             } />
             <Route path="/admin/faq" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminFAQ />
               </ProtectedRoute>
             } />
             <Route path="/admin/notifications" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminNotifications />
               </ProtectedRoute>
             } />
             <Route path="/admin/consents" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminConsents />
               </ProtectedRoute>
             } />
             <Route path="/admin/audit" element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'master']}>
                 <AdminAudit />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/roles" element={
+              <ProtectedRoute allowedRoles={['admin', 'master']} requiredPermission="assign_roles">
+                <AdminRoles />
               </ProtectedRoute>
             } />
 

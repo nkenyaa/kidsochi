@@ -36,6 +36,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       student: '/dashboard',
       teacher: '/teacher/classes',
       admin: '/admin',
+      master: '/admin',
     };
     return <Navigate to={roleRedirects[role]} replace />;
   }
@@ -54,6 +55,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       student: '/onboarding/student',
       teacher: '/onboarding/teacher',
       admin: '/onboarding/admin',
+      master: '/onboarding/admin',
     };
     return <Navigate to={onboardingRoutes[role]} replace />;
   }
@@ -83,6 +85,7 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({
         student: '/onboarding/student',
         teacher: '/onboarding/teacher',
         admin: '/onboarding/admin',
+        master: '/onboarding/admin',
       };
       return <Navigate to={onboardingRoutes[role]} replace />;
     }
@@ -94,6 +97,7 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({
       student: '/dashboard',
       teacher: '/teacher/classes',
       admin: '/admin',
+      master: '/admin',
     };
     return <Navigate to={redirectTo || dashboardRoutes[role]} replace />;
   }
