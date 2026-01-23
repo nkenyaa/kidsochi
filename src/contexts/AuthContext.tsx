@@ -359,10 +359,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
     
     // After successful signup, call auto-assign-role edge function
+    // But skip auto-linking children - let the user choose manually
     if (!error && data.user) {
       try {
         await supabase.functions.invoke('auto-assign-role', {
-          body: { user_id: data.user.id, email },
+          body: { user_id: data.user.id, email, skip_child_linking: true },
         });
       } catch (roleError) {
         console.error('Error auto-assigning role:', roleError);
@@ -370,7 +371,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     }
     
-    return { error };
+    return { error, userId: data.user?.id };
   };
 
   const signIn = async (email: string, password: string) => {
