@@ -21,6 +21,9 @@ import {
   CheckCircle,
   XCircle,
   AlertCircle,
+  MoreHorizontal,
+  RotateCcw,
+  Ban,
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Badge } from '@/components/ui/badge';
@@ -105,7 +108,44 @@ const AdminRegistrations: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<TabType>('registrations');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
+  const handleResendInvitation = async (invitationId: string) => {
+    setActionLoading(invitationId);
+    try {
+      const { data, error } = await supabase.functions.invoke('send-invitation', {
+        body: { resend_invitation_id: invitationId }
+      });
+
+      if (error) throw error;
+      
+      toast.success('Приглашение отправлено повторно');
+    } catch (error) {
+      console.error('Error resending invitation:', error);
+      toast.error('Ошибка при повторной отправке приглашения');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleCancelInvitation = async (invitationId: string) => {
+    setActionLoading(invitationId);
+    try {
+      const { error } = await supabase
+        .from('parent_invitations')
+        .update({ status: 'cancelled' })
+        .eq('id', invitationId);
+
+      if (error) throw error;
+      
+      toast.success('Приглашение отменено');
+    } catch (error) {
+      console.error('Error cancelling invitation:', error);
+      toast.error('Ошибка при отмене приглашения');
+    } finally {
+      setActionLoading(null);
+    }
+  };
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -784,12 +824,13 @@ const AdminRegistrations: React.FC = () => {
                 <TableHead>Отправил</TableHead>
                 <TableHead>Дата отправки</TableHead>
                 <TableHead>Истекает</TableHead>
+                <TableHead className="w-[80px]">Действия</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredInvitations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                     Нет приглашений
                   </TableCell>
                 </TableRow>
@@ -827,6 +868,36 @@ const AdminRegistrations: React.FC = () => {
                           <div className="text-xs text-destructive">Просрочено</div>
                         )}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {inv.status !== 'accepted' && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem 
+                              onClick={() => handleResendInvitation(inv.id)}
+                              disabled={actionLoading === inv.id}
+                            >
+                              <RotateCcw className="w-4 h-4 mr-2" />
+                              Отправить повторно
+                            </DropdownMenuItem>
+                            {inv.status === 'pending' && (
+                              <DropdownMenuItem 
+                                onClick={() => handleCancelInvitation(inv.id)}
+                                disabled={actionLoading === inv.id}
+                                className="text-destructive focus:text-destructive"
+                              >
+                                <Ban className="w-4 h-4 mr-2" />
+                                Отменить
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
