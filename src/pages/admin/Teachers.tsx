@@ -34,7 +34,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { fetchAllGroups, type GroupData } from '@/services/admin/groups';
+import { fetchAllGroups, createGroup, type GroupData } from '@/services/admin/groups';
 import { 
   assignTeacherToGroup, 
   removeTeacherFromGroup, 
@@ -57,10 +57,16 @@ export default function AdminTeachers() {
   
   // Dialog states
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState<AdminUserData | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [isPrimaryTeacher, setIsPrimaryTeacher] = useState(false);
   const [saving, setSaving] = useState(false);
+  
+  // Create group form state
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupAgeRange, setNewGroupAgeRange] = useState('');
+  const [newGroupCapacity, setNewGroupCapacity] = useState<string>('');
 
   useEffect(() => {
     loadData();
@@ -161,6 +167,34 @@ export default function AdminTeachers() {
     }
   }
 
+  async function handleCreateGroup() {
+    if (!newGroupName.trim()) {
+      toast.error('Введите название группы');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const newGroup = await createGroup({
+        name: newGroupName.trim(),
+        age_range: newGroupAgeRange || undefined,
+        capacity: newGroupCapacity ? parseInt(newGroupCapacity) : undefined,
+      });
+      
+      setGroups((prev) => [...prev, newGroup].sort((a, b) => a.name.localeCompare(b.name)));
+      toast.success('Группа создана');
+      setCreateGroupDialogOpen(false);
+      setNewGroupName('');
+      setNewGroupAgeRange('');
+      setNewGroupCapacity('');
+    } catch (error) {
+      console.error('Error creating group:', error);
+      toast.error('Ошибка создания группы');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const stats = useMemo(() => {
     const total = teachers.length;
     const assigned = new Set(assignments.map(a => a.teacher_id)).size;
@@ -192,6 +226,12 @@ export default function AdminTeachers() {
               Назначение учителей в группы
             </p>
           </div>
+          {groups.length === 0 && (
+            <Button onClick={() => setCreateGroupDialogOpen(true)} className="gap-2">
+              <Plus className="w-4 h-4" />
+              Создать группу
+            </Button>
+          )}
         </div>
 
         {/* Stats */}
@@ -460,9 +500,19 @@ export default function AdminTeachers() {
             )}
 
             {groups.length === 0 && (
-              <p className="text-sm text-muted-foreground pt-4 border-t">
-                Нет созданных групп. Создайте группы на странице групп.
-              </p>
+              <div className="pt-4 border-t space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Нет созданных групп.
+                </p>
+                <Button
+                  variant="outline"
+                  onClick={() => setCreateGroupDialogOpen(true)}
+                  className="w-full"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Создать группу
+                </Button>
+              </div>
             )}
           </div>
           
@@ -472,6 +522,64 @@ export default function AdminTeachers() {
               onClick={() => setAssignDialogOpen(false)}
             >
               Закрыть
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Group Dialog */}
+      <Dialog open={createGroupDialogOpen} onOpenChange={setCreateGroupDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Создать группу</DialogTitle>
+            <DialogDescription>
+              Добавьте новую группу для назначения учителей
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <Label htmlFor="group-name">Название группы</Label>
+              <Input
+                id="group-name"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="Например: Звёздочки"
+                className="mt-2"
+              />
+            </div>
+            <div>
+              <Label htmlFor="group-age">Возрастной диапазон</Label>
+              <Input
+                id="group-age"
+                value={newGroupAgeRange}
+                onChange={(e) => setNewGroupAgeRange(e.target.value)}
+                placeholder="Например: 3-4 года"
+                className="mt-2"
+              />
+            </div>
+            <div>
+              <Label htmlFor="group-capacity">Вместимость</Label>
+              <Input
+                id="group-capacity"
+                type="number"
+                value={newGroupCapacity}
+                onChange={(e) => setNewGroupCapacity(e.target.value)}
+                placeholder="20"
+                className="mt-2"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setCreateGroupDialogOpen(false)}
+              disabled={saving}
+            >
+              Отмена
+            </Button>
+            <Button onClick={handleCreateGroup} disabled={saving}>
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Создать
             </Button>
           </DialogFooter>
         </DialogContent>
