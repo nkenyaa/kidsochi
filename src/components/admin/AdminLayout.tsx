@@ -16,6 +16,7 @@ import {
   Menu,
   LogOut,
   UserCog,
+  Baby,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ const mainNav: NavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Обзор' },
   { href: '/admin/users', icon: Users, label: 'Пользователи' },
   { href: '/admin/roles', icon: UserCog, label: 'Роли' },
+  { href: '/admin/children', icon: Baby, label: 'Дети' },
   { href: '/admin/branches', icon: MapPin, label: 'Филиалы' },
 ];
 
