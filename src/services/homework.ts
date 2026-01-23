@@ -260,6 +260,29 @@ export const homeworkService = {
     grade: string,
     feedback: string
   ): Promise<HomeworkSubmission | null> {
+    // Get submission with child info first
+    const { data: submission, error: fetchError } = await supabase
+      .from('homework_submissions')
+      .select(`
+        *,
+        children:child_id (
+          id,
+          full_name
+        ),
+        homework:homework_id (
+          id,
+          title
+        )
+      `)
+      .eq('id', submissionId)
+      .single();
+
+    if (fetchError || !submission) {
+      console.error('Error fetching submission:', fetchError);
+      return null;
+    }
+
+    // Update the submission with grade
     const { data, error } = await supabase
       .from('homework_submissions')
       .update({
@@ -276,6 +299,67 @@ export const homeworkService = {
       return null;
     }
 
+    // Get parent(s) of the child
+    const childId = submission.child_id;
+    const { data: parentLinks } = await supabase
+      .from('parent_children')
+      .select('parent_id')
+      .eq('child_id', childId);
+
+    // Create notifications for all parents
+    if (parentLinks && parentLinks.length > 0) {
+      const childName = (submission.children as any)?.full_name || 'Ребёнок';
+      const homeworkTitle = (submission.homework as any)?.title || 'Домашнее задание';
+
+      const notifications = parentLinks.map((link) => ({
+        user_id: link.parent_id,
+        title: `Оценка за домашнее задание: ${grade}`,
+        body: `${childName} получил(а) оценку "${grade}" за "${homeworkTitle}"`,
+        type: 'homework_graded',
+        data: {
+          submissionId,
+          homeworkId: submission.homework_id,
+          childId,
+          grade,
+          feedback,
+        },
+      }));
+
+      const { error: notifError } = await supabase
+        .from('notifications')
+        .insert(notifications);
+
+      if (notifError) {
+        console.error('Error creating grade notifications:', notifError);
+      }
+
+      // Try to send push notifications (non-blocking)
+      this.sendGradePushNotifications(parentLinks.map(l => l.parent_id), childName, homeworkTitle, grade);
+    }
+
     return mapSubmissionRow(data);
+  },
+
+  async sendGradePushNotifications(
+    parentIds: string[],
+    childName: string,
+    homeworkTitle: string,
+    grade: string
+  ): Promise<void> {
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session?.session?.access_token) return;
+
+      await supabase.functions.invoke('send-push-notification', {
+        body: {
+          userIds: parentIds,
+          title: `Оценка: ${grade}`,
+          body: `${childName} получил(а) оценку за "${homeworkTitle}"`,
+          data: { type: 'homework_graded' },
+        },
+      });
+    } catch (error) {
+      console.error('Error sending push notifications:', error);
+    }
   },
 };
