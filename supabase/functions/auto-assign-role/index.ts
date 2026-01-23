@@ -68,13 +68,18 @@ Deno.serve(async (req) => {
     const linkedChildren: string[] = [];
     let linkedGroup: string | null = null;
 
-    // If it's a parent pattern OR no special role (default parent), link to random children
-    if (!newRole && isParentPattern(email)) {
+    // If it's a parent pattern or default parent (no special role), link to random children
+    const shouldLinkChildren = !newRole && isParentPattern(email);
+    console.log(`isParentPattern check: ${isParentPattern(email)}, newRole: ${newRole}, shouldLinkChildren: ${shouldLinkChildren}`);
+    
+    if (shouldLinkChildren) {
       // Get 2 random children that don't have many parents yet
-      const { data: availableChildren } = await supabaseAdmin
+      const { data: availableChildren, error: childError } = await supabaseAdmin
         .from("children")
         .select("id, full_name")
         .limit(2);
+      
+      console.log(`Found ${availableChildren?.length || 0} children, error: ${childError?.message || 'none'}`);
 
       if (availableChildren && availableChildren.length > 0) {
         for (const child of availableChildren) {
@@ -89,6 +94,8 @@ Deno.serve(async (req) => {
           if (!linkError) {
             linkedChildren.push(child.full_name);
             console.log(`Linked parent ${user_id} to child ${child.full_name}`);
+          } else {
+            console.error(`Failed to link parent ${user_id} to child ${child.id}: ${linkError.message}`);
           }
         }
       }
