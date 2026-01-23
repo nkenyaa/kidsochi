@@ -92,7 +92,22 @@ export const scheduleService = {
       return null;
     }
 
-    return mapScheduleRow(data);
+    const created = mapScheduleRow(data);
+
+    // Notify parents about new schedule event
+    if (created.groupId) {
+      import('./notification-sender').then(({ notificationSender }) => {
+        notificationSender.notifyNewScheduleEvent(
+          created.id,
+          created.title,
+          created.eventType,
+          created.startTime,
+          created.groupId
+        );
+      });
+    }
+
+    return created;
   },
 
   async updateScheduleEvent(id: string, updates: Partial<ScheduleEvent>): Promise<ScheduleEvent | null> {

@@ -189,7 +189,21 @@ export const homeworkService = {
       return null;
     }
 
-    return mapHomeworkRow(data);
+    const created = mapHomeworkRow(data);
+
+    // Notify parents about new homework
+    if (created.groupId) {
+      import('./notification-sender').then(({ notificationSender }) => {
+        notificationSender.notifyNewHomework(
+          created.id,
+          created.title,
+          created.groupId!,
+          created.dueDate
+        );
+      });
+    }
+
+    return created;
   },
 
   async updateHomework(id: string, updates: Partial<HomeworkItem>): Promise<HomeworkItem | null> {
@@ -235,6 +249,12 @@ export const homeworkService = {
     attachments: Attachment[],
     submittedBy: string
   ): Promise<HomeworkSubmission | null> {
+    // First get homework and child info for notification
+    const [homeworkResult, childResult] = await Promise.all([
+      supabase.from('homework').select('title, group_id').eq('id', homeworkId).single(),
+      supabase.from('children').select('full_name').eq('id', childId).single(),
+    ]);
+
     const { data, error } = await supabase
       .from('homework_submissions')
       .insert([{
@@ -252,7 +272,22 @@ export const homeworkService = {
       return null;
     }
 
-    return mapSubmissionRow(data);
+    const submission = mapSubmissionRow(data);
+
+    // Notify teachers about the submission
+    if (homeworkResult.data?.group_id) {
+      import('./notification-sender').then(({ notificationSender }) => {
+        notificationSender.notifyHomeworkSubmitted(
+          homeworkId,
+          homeworkResult.data?.title || 'Домашнее задание',
+          childId,
+          childResult.data?.full_name || 'Ученик',
+          homeworkResult.data?.group_id!
+        );
+      });
+    }
+
+    return submission;
   },
 
   async gradeSubmission(
@@ -299,67 +334,22 @@ export const homeworkService = {
       return null;
     }
 
-    // Get parent(s) of the child
-    const childId = submission.child_id;
-    const { data: parentLinks } = await supabase
-      .from('parent_children')
-      .select('parent_id')
-      .eq('child_id', childId);
+    // Notify parents using the notification sender service
+    const childName = (submission.children as any)?.full_name || 'Ребёнок';
+    const homeworkTitle = (submission.homework as any)?.title || 'Домашнее задание';
 
-    // Create notifications for all parents
-    if (parentLinks && parentLinks.length > 0) {
-      const childName = (submission.children as any)?.full_name || 'Ребёнок';
-      const homeworkTitle = (submission.homework as any)?.title || 'Домашнее задание';
-
-      const notifications = parentLinks.map((link) => ({
-        user_id: link.parent_id,
-        title: `Оценка за домашнее задание: ${grade}`,
-        body: `${childName} получил(а) оценку "${grade}" за "${homeworkTitle}"`,
-        type: 'homework_graded',
-        data: {
-          submissionId,
-          homeworkId: submission.homework_id,
-          childId,
-          grade,
-          feedback,
-        },
-      }));
-
-      const { error: notifError } = await supabase
-        .from('notifications')
-        .insert(notifications);
-
-      if (notifError) {
-        console.error('Error creating grade notifications:', notifError);
-      }
-
-      // Try to send push notifications (non-blocking)
-      this.sendGradePushNotifications(parentLinks.map(l => l.parent_id), childName, homeworkTitle, grade);
-    }
+    import('./notification-sender').then(({ notificationSender }) => {
+      notificationSender.notifyHomeworkGraded(
+        submissionId,
+        submission.homework_id,
+        homeworkTitle,
+        submission.child_id,
+        childName,
+        grade,
+        feedback
+      );
+    });
 
     return mapSubmissionRow(data);
-  },
-
-  async sendGradePushNotifications(
-    parentIds: string[],
-    childName: string,
-    homeworkTitle: string,
-    grade: string
-  ): Promise<void> {
-    try {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session?.session?.access_token) return;
-
-      await supabase.functions.invoke('send-push-notification', {
-        body: {
-          userIds: parentIds,
-          title: `Оценка: ${grade}`,
-          body: `${childName} получил(а) оценку за "${homeworkTitle}"`,
-          data: { type: 'homework_graded' },
-        },
-      });
-    } catch (error) {
-      console.error('Error sending push notifications:', error);
-    }
   },
 };
