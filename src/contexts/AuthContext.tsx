@@ -246,64 +246,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setState(prev => ({
-          ...prev,
-          user: session?.user ?? null,
-          session,
-          isAuthenticated: !!session?.user,
-          isLoading: false,
-        }));
-        
-        // Fetch profile data after auth state change
+      async (event, session) => {
         if (session?.user) {
-          setTimeout(async () => {
-            const [profile, roles] = await Promise.all([
-              fetchProfile(session.user.id),
-              fetchRoles(session.user.id),
-            ]);
-            
-            const primaryRole = getPrimaryRole(roles);
-            const permissions = calculatePermissions(roles);
-            
-            // Check if onboarded from localStorage
-            const onboardedKey = `kids-academy-onboarded-${session.user.id}`;
-            const isOnboarded = localStorage.getItem(onboardedKey) === 'true';
-            
-            setState(prev => ({
-              ...prev,
-              profile,
-              roles,
-              role: primaryRole,
-              permissions,
-              isOnboarded,
-            }));
-          }, 0);
-        } else {
+          // Keep loading until we have roles
           setState(prev => ({
             ...prev,
-            profile: null,
-            roles: [],
-            role: 'guest',
-            permissions: rolePermissions.guest,
-            isOnboarded: false,
+            user: session.user,
+            session,
+            isAuthenticated: true,
           }));
-        }
-      }
-    );
-
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setState(prev => ({
-        ...prev,
-        user: session?.user ?? null,
-        session,
-        isAuthenticated: !!session?.user,
-        isLoading: false,
-      }));
-      
-      if (session?.user) {
-        setTimeout(async () => {
+          
+          // Fetch profile and roles
           const [profile, roles] = await Promise.all([
             fetchProfile(session.user.id),
             fetchRoles(session.user.id),
@@ -312,8 +265,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const primaryRole = getPrimaryRole(roles);
           const permissions = calculatePermissions(roles);
           
+          // Check if onboarded from localStorage
           const onboardedKey = `kids-academy-onboarded-${session.user.id}`;
-          const isOnboarded = localStorage.getItem(onboardedKey) === 'true';
+          const storedOnboarded = localStorage.getItem(onboardedKey) === 'true';
+          
+          // Master and admin roles are auto-onboarded (their onboarding is optional)
+          const isAutoOnboarded = primaryRole === 'master' || primaryRole === 'admin';
+          const isOnboarded = storedOnboarded || isAutoOnboarded;
           
           setState(prev => ({
             ...prev,
@@ -322,8 +280,64 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             role: primaryRole,
             permissions,
             isOnboarded,
+            isLoading: false,
           }));
-        }, 0);
+        } else {
+          setState(prev => ({
+            ...prev,
+            user: null,
+            session: null,
+            profile: null,
+            roles: [],
+            role: 'guest',
+            isAuthenticated: false,
+            permissions: rolePermissions.guest,
+            isOnboarded: false,
+            isLoading: false,
+          }));
+        }
+      }
+    );
+
+    // THEN check for existing session
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (session?.user) {
+        setState(prev => ({
+          ...prev,
+          user: session.user,
+          session,
+          isAuthenticated: true,
+        }));
+        
+        const [profile, roles] = await Promise.all([
+          fetchProfile(session.user.id),
+          fetchRoles(session.user.id),
+        ]);
+        
+        const primaryRole = getPrimaryRole(roles);
+        const permissions = calculatePermissions(roles);
+        
+        const onboardedKey = `kids-academy-onboarded-${session.user.id}`;
+        const storedOnboarded = localStorage.getItem(onboardedKey) === 'true';
+        
+        // Master and admin roles are auto-onboarded (their onboarding is optional)
+        const isAutoOnboarded = primaryRole === 'master' || primaryRole === 'admin';
+        const isOnboarded = storedOnboarded || isAutoOnboarded;
+        
+        setState(prev => ({
+          ...prev,
+          profile,
+          roles,
+          role: primaryRole,
+          permissions,
+          isOnboarded,
+          isLoading: false,
+        }));
+      } else {
+        setState(prev => ({
+          ...prev,
+          isLoading: false,
+        }));
       }
     });
 
