@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -22,6 +23,55 @@ serve(async (req) => {
   }
 
   try {
+    // Authentication check
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Требуется авторизация' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
+    
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.error("Missing Supabase configuration");
+      return new Response(
+        JSON.stringify({ error: 'Сервис не настроен' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    
+    if (userError || !user) {
+      console.error("Auth error:", userError);
+      return new Response(
+        JSON.stringify({ error: 'Недействительный токен' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userId = user.id;
+    
+    // Check if user is staff (teacher or admin)
+    const { data: isStaff } = await supabase.rpc('is_staff', { _user_id: userId });
+    
+    if (!isStaff) {
+      console.error("User is not staff:", userId);
+      return new Response(
+        JSON.stringify({ error: 'Доступ запрещён. Только для учителей.' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log("Authenticated teacher:", userId);
+
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       console.error("LOVABLE_API_KEY not configured");
@@ -42,7 +92,7 @@ serve(async (req) => {
       attachmentNames 
     } = body;
 
-    console.log(`Generating feedback for ${studentName}'s submission on: ${homeworkTitle}`);
+    console.log(`Teacher ${userId} generating feedback for ${studentName}'s submission on: ${homeworkTitle}`);
 
     const systemPrompt = `Ты — опытный педагог детского образовательного центра "Kids Academy" в России. Твоя задача — помочь учителю написать конструктивный и доброжелательный комментарий к работе ученика.
 
@@ -140,7 +190,7 @@ ${attachmentNames?.length ? `Прикреплённые файлы: ${attachment
       };
     }
 
-    console.log("Generated feedback successfully");
+    console.log("Generated feedback successfully for teacher:", userId);
 
     return new Response(
       JSON.stringify(parsed),
