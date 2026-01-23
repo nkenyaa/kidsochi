@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, User, Clock, CheckCircle2, MessageSquare, 
-  Send, Star, Paperclip, FileText, Image 
+  Send, Star, Paperclip, FileText, Image, Sparkles, Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,6 +21,7 @@ import {
 import { toast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ru } from 'date-fns/locale';
+import { supabase } from '@/integrations/supabase/client';
 
 interface TeacherSubmissionReviewProps {
   homework: ExtendedHomework;
@@ -38,6 +39,11 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
   const [grade, setGrade] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isGrading, setIsGrading] = useState(false);
+  const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<{
+    strengths: string[];
+    improvements: string[];
+  } | null>(null);
   
   const submissions = useMemo(() => 
     homeworkStore.getSubmissionsForHomework(homework.id),
@@ -46,6 +52,66 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
   
   const pendingSubmissions = submissions.filter(s => s.progressStatus === 'submitted');
   const gradedSubmissions = submissions.filter(s => s.progressStatus === 'graded');
+  
+  const handleGenerateFeedback = async () => {
+    if (!selectedSubmission) return;
+    
+    setIsGeneratingFeedback(true);
+    setAiSuggestions(null);
+    
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-feedback', {
+        body: {
+          homeworkTitle: homework.title,
+          homeworkDescription: homework.description || '',
+          rubric: homework.rubric,
+          maxGrade: homework.maxGrade,
+          studentName: selectedSubmission.studentName,
+          studentSubmission: selectedSubmission.content || '',
+          attachmentNames: selectedSubmission.attachments.map(a => a.name),
+        }
+      });
+
+      if (error) throw error;
+
+      if (data.error) {
+        toast({
+          title: 'Ошибка',
+          description: data.error,
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      // Apply AI suggestions
+      if (data.feedback) {
+        setFeedback(data.feedback);
+      }
+      if (data.suggestedGrade !== null && data.suggestedGrade !== undefined) {
+        setGrade(String(data.suggestedGrade));
+      }
+      if (data.strengths || data.improvements) {
+        setAiSuggestions({
+          strengths: data.strengths || [],
+          improvements: data.improvements || [],
+        });
+      }
+
+      toast({
+        title: 'Комментарий сгенерирован',
+        description: 'AI предложил комментарий и оценку. Вы можете отредактировать их.',
+      });
+    } catch (error) {
+      console.error('Error generating feedback:', error);
+      toast({
+        title: 'Ошибка',
+        description: 'Не удалось сгенерировать комментарий',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsGeneratingFeedback(false);
+    }
+  };
   
   const handleGrade = async () => {
     if (!selectedSubmission) return;
@@ -79,6 +145,7 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
     setSelectedSubmission(null);
     setGrade('');
     setFeedback('');
+    setAiSuggestions(null);
     onGraded();
     
     toast({
@@ -148,6 +215,7 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
                   setSelectedSubmission(submission);
                   setGrade('');
                   setFeedback('');
+                  setAiSuggestions(null);
                 }}
               >
                 <div className="flex items-start gap-3">
@@ -214,6 +282,69 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
                   )}
                 </div>
                 
+                {/* AI Generate Feedback Button */}
+                <Button
+                  variant="outline"
+                  onClick={handleGenerateFeedback}
+                  disabled={isGeneratingFeedback}
+                  className="w-full rounded-xl gap-2 border-accent-purple/30 text-accent-purple hover:bg-accent-purple/10"
+                >
+                  {isGeneratingFeedback ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Генерация комментария...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      Сгенерировать комментарий с AI
+                    </>
+                  )}
+                </Button>
+                
+                {/* AI Suggestions Display */}
+                <AnimatePresence>
+                  {aiSuggestions && (aiSuggestions.strengths.length > 0 || aiSuggestions.improvements.length > 0) && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="p-3 rounded-xl bg-accent-purple/10 border border-accent-purple/20 space-y-2"
+                    >
+                      <p className="text-xs font-medium text-accent-purple flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" />
+                        AI-анализ работы
+                      </p>
+                      {aiSuggestions.strengths.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-accent-green">Сильные стороны:</p>
+                          <ul className="text-xs text-muted-foreground space-y-0.5">
+                            {aiSuggestions.strengths.map((s, i) => (
+                              <li key={i} className="flex items-start gap-1">
+                                <span className="text-accent-green">✓</span>
+                                {s}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {aiSuggestions.improvements.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-accent-yellow">Можно улучшить:</p>
+                          <ul className="text-xs text-muted-foreground space-y-0.5">
+                            {aiSuggestions.improvements.map((s, i) => (
+                              <li key={i} className="flex items-start gap-1">
+                                <span className="text-accent-yellow">→</span>
+                                {s}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-sm font-medium">
@@ -235,6 +366,9 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
                   <label className="text-sm font-medium flex items-center gap-2">
                     <MessageSquare className="w-4 h-4" />
                     Комментарий
+                    {feedback && aiSuggestions && (
+                      <Chip variant="purple" size="sm">AI</Chip>
+                    )}
                   </label>
                   <Textarea
                     value={feedback}
