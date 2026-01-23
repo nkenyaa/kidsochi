@@ -18,6 +18,7 @@ import {
   UserCog,
   Baby,
   GraduationCap,
+  UserPlus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ interface NavItem {
 
 const mainNav: NavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Обзор' },
+  { href: '/admin/registrations', icon: UserPlus, label: 'Регистрации' },
   { href: '/admin/users', icon: Users, label: 'Пользователи' },
   { href: '/admin/roles', icon: UserCog, label: 'Роли' },
   { href: '/admin/children', icon: Baby, label: 'Дети' },

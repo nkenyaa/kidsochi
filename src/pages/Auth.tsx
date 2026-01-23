@@ -19,6 +19,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import { ChildSelectionStep } from '@/components/auth/ChildSelectionStep';
 
 // Validation schemas
 const emailSchema = z.string().email('Некорректный email адрес');
@@ -45,22 +46,25 @@ const getPasswordStrength = (password: string): { score: number; requirements: {
 };
 
 type AuthMode = 'login' | 'signup';
+type AuthStep = 'credentials' | 'child-selection';
 
 const Auth = () => {
   const navigate = useNavigate();
   const { signIn, signUp, isAuthenticated, isLoading: authLoading, role } = useAuth();
   
   const [mode, setMode] = useState<AuthMode>('login');
+  const [step, setStep] = useState<AuthStep>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [newUserId, setNewUserId] = useState<string | null>(null);
 
-  // Redirect if already authenticated
+  // Redirect if already authenticated (skip if we're in child selection step)
   useEffect(() => {
-    if (isAuthenticated && !authLoading) {
+    if (isAuthenticated && !authLoading && step !== 'child-selection') {
       const onboardingRoutes: Record<string, string> = {
         parent: '/onboarding/parent',
         student: '/onboarding/student',
@@ -70,7 +74,7 @@ const Auth = () => {
       };
       navigate(onboardingRoutes[role] || '/dashboard');
     }
-  }, [isAuthenticated, authLoading, role, navigate]);
+  }, [isAuthenticated, authLoading, role, navigate, step]);
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -119,15 +123,19 @@ const Auth = () => {
           toast.success('Добро пожаловать!');
         }
       } else {
-        const { error } = await signUp(email, password, fullName);
+        const { error, userId } = await signUp(email, password, fullName);
         if (error) {
           if (error.message.includes('already registered')) {
             setErrors({ form: 'Пользователь с таким email уже существует' });
           } else {
             setErrors({ form: 'Ошибка регистрации. Попробуйте позже.' });
           }
-        } else {
-          toast.success('Регистрация успешна!');
+        } else if (userId) {
+          // Store user ID for child selection
+          setNewUserId(userId);
+          // Show child selection step for new parents
+          setStep('child-selection');
+          toast.success('Регистрация успешна! Выберите ваших детей.');
         }
       }
     } finally {
@@ -135,8 +143,18 @@ const Auth = () => {
     }
   };
 
+  const handleChildSelectionComplete = (selectedChildIds: string[]) => {
+    toast.success(`Привязано детей: ${selectedChildIds.length}`);
+    navigate('/onboarding/parent');
+  };
+
+  const handleChildSelectionSkip = () => {
+    navigate('/onboarding/parent');
+  };
+
   const toggleMode = () => {
     setMode(prev => prev === 'login' ? 'signup' : 'login');
+    setStep('credentials');
     setErrors({});
   };
 
@@ -144,6 +162,31 @@ const Auth = () => {
     return (
       <div className="min-h-screen bg-background gradient-mesh flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Child selection step
+  if (step === 'child-selection' && newUserId) {
+    return (
+      <div className="min-h-screen bg-background gradient-mesh flex items-center justify-center p-4">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-accent-cyan/10 rounded-full blur-3xl" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-accent-pink/10 rounded-full blur-3xl" />
+        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md relative z-10"
+        >
+          <GlassCard className="p-8">
+            <ChildSelectionStep
+              userId={newUserId}
+              onComplete={handleChildSelectionComplete}
+              onSkip={handleChildSelectionSkip}
+            />
+          </GlassCard>
+        </motion.div>
       </div>
     );
   }
