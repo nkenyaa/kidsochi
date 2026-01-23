@@ -74,6 +74,53 @@ export const homeworkService = {
     return (data || []).map(mapHomeworkRow);
   },
 
+  async getHomeworkForTeacher(teacherId: string): Promise<HomeworkItem[]> {
+    // Get groups for this teacher first
+    const { data: teacherGroups, error: groupsError } = await supabase
+      .from('teacher_groups')
+      .select('group_id')
+      .eq('teacher_id', teacherId);
+
+    if (groupsError) {
+      console.error('Error fetching teacher groups:', groupsError);
+      return [];
+    }
+
+    const groupIds = (teacherGroups || []).map(tg => tg.group_id);
+    
+    if (groupIds.length === 0) {
+      return [];
+    }
+
+    const { data, error } = await supabase
+      .from('homework')
+      .select('*, groups(name)')
+      .in('group_id', groupIds)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching homework:', error);
+      return [];
+    }
+
+    return (data || []).map(mapHomeworkRow);
+  },
+
+  async getHomeworkById(id: string): Promise<HomeworkItem | null> {
+    const { data, error } = await supabase
+      .from('homework')
+      .select('*, groups(name)')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      console.error('Error fetching homework:', error);
+      return null;
+    }
+
+    return mapHomeworkRow(data);
+  },
+
   async getHomeworkWithProgress(groupId: string, childId: string): Promise<HomeworkWithProgress[]> {
     const homework = await this.getHomeworkForGroup(groupId);
     const submissions = await this.getSubmissionsForChild(childId);

@@ -10,6 +10,24 @@ export const useHomeworkForGroup = (groupId: string | null) => {
   });
 };
 
+export const useHomeworkForTeacher = (teacherId: string | null) => {
+  return useQuery({
+    queryKey: ['homework', 'teacher', teacherId],
+    queryFn: () => teacherId ? homeworkService.getHomeworkForTeacher(teacherId) : Promise.resolve([]),
+    enabled: !!teacherId,
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useHomeworkById = (homeworkId: string | null) => {
+  return useQuery({
+    queryKey: ['homework', 'detail', homeworkId],
+    queryFn: () => homeworkId ? homeworkService.getHomeworkById(homeworkId) : Promise.resolve(null),
+    enabled: !!homeworkId,
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
 export const useHomeworkWithProgress = (groupId: string | null, childId: string | null) => {
   return useQuery({
     queryKey: ['homework', 'progress', groupId, childId],
