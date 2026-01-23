@@ -1,0 +1,481 @@
+import { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  GraduationCap,
+  Search,
+  Users,
+  Plus,
+  Loader2,
+  Link2,
+  Unlink,
+  Star,
+} from 'lucide-react';
+import { AdminLayout } from '@/components/admin/AdminLayout';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { toast } from 'sonner';
+import { fetchAllGroups, type GroupData } from '@/services/admin/groups';
+import { 
+  assignTeacherToGroup, 
+  removeTeacherFromGroup, 
+  getTeacherAssignments 
+} from '@/services/admin/assignments';
+import { fetchAllUsers, type AdminUserData } from '@/services/admin/users';
+
+interface TeacherGroupAssignment {
+  teacher_id: string;
+  group_id: string;
+  is_primary: boolean;
+}
+
+export default function AdminTeachers() {
+  const [teachers, setTeachers] = useState<AdminUserData[]>([]);
+  const [groups, setGroups] = useState<GroupData[]>([]);
+  const [assignments, setAssignments] = useState<TeacherGroupAssignment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  
+  // Dialog states
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [selectedTeacher, setSelectedTeacher] = useState<AdminUserData | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+  const [isPrimaryTeacher, setIsPrimaryTeacher] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  async function loadData() {
+    try {
+      setLoading(true);
+      const [usersData, groupsData, assignmentsData] = await Promise.all([
+        fetchAllUsers(),
+        fetchAllGroups(),
+        getTeacherAssignments(),
+      ]);
+
+      // Filter users who have teacher role
+      setTeachers(usersData.filter(u => u.roles.includes('teacher')));
+      setGroups(groupsData);
+      setAssignments(assignmentsData);
+    } catch (error) {
+      console.error('Error loading data:', error);
+      toast.error('Ошибка загрузки данных');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const filteredTeachers = useMemo(() => {
+    return teachers.filter((teacher) => {
+      const name = teacher.full_name || teacher.email;
+      return name.toLowerCase().includes(searchQuery.toLowerCase());
+    });
+  }, [teachers, searchQuery]);
+
+  // Get groups assigned to a specific teacher
+  const getAssignedGroups = (teacherId: string) => {
+    const teacherAssignments = assignments.filter(a => a.teacher_id === teacherId);
+    return teacherAssignments.map(a => {
+      const group = groups.find(g => g.id === a.group_id);
+      return group ? { ...group, is_primary: a.is_primary } : null;
+    }).filter(Boolean) as (GroupData & { is_primary: boolean })[];
+  };
+
+  // Get available groups for a teacher (not already assigned)
+  const getAvailableGroups = (teacherId: string) => {
+    const assignedGroupIds = assignments
+      .filter(a => a.teacher_id === teacherId)
+      .map(a => a.group_id);
+    return groups.filter(g => !assignedGroupIds.includes(g.id));
+  };
+
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  async function handleAssignGroup() {
+    if (!selectedTeacher || !selectedGroupId) return;
+
+    try {
+      setSaving(true);
+      await assignTeacherToGroup(selectedTeacher.id, selectedGroupId, isPrimaryTeacher);
+      
+      setAssignments((prev) => [
+        ...prev,
+        { teacher_id: selectedTeacher.id, group_id: selectedGroupId, is_primary: isPrimaryTeacher },
+      ]);
+      
+      toast.success('Группа назначена');
+      setSelectedGroupId('');
+      setIsPrimaryTeacher(false);
+    } catch (error) {
+      console.error('Error assigning group:', error);
+      toast.error('Ошибка назначения группы');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRemoveGroup(teacherId: string, groupId: string) {
+    try {
+      setSaving(true);
+      await removeTeacherFromGroup(teacherId, groupId);
+      
+      setAssignments((prev) => 
+        prev.filter((a) => !(a.teacher_id === teacherId && a.group_id === groupId))
+      );
+      
+      toast.success('Назначение удалено');
+    } catch (error) {
+      console.error('Error removing group:', error);
+      toast.error('Ошибка удаления назначения');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const stats = useMemo(() => {
+    const total = teachers.length;
+    const assigned = new Set(assignments.map(a => a.teacher_id)).size;
+    const unassigned = total - assigned;
+    return { total, assigned, unassigned };
+  }, [teachers, assignments]);
+
+  if (loading) {
+    return (
+      <AdminLayout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  return (
+    <AdminLayout>
+      <div className="p-6 space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h1 className="text-2xl font-display font-bold flex items-center gap-2">
+              <GraduationCap className="w-7 h-7 text-primary" />
+              Учителя и группы
+            </h1>
+            <p className="text-muted-foreground mt-1">
+              Назначение учителей в группы
+            </p>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-primary/10">
+                  <GraduationCap className="w-6 h-6 text-primary" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{stats.total}</p>
+                  <p className="text-sm text-muted-foreground">Всего учителей</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-green-500/10">
+                  <Users className="w-6 h-6 text-green-500" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{stats.assigned}</p>
+                  <p className="text-sm text-muted-foreground">С группами</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-orange-500/10">
+                  <GraduationCap className="w-6 h-6 text-orange-500" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{stats.unassigned}</p>
+                  <p className="text-sm text-muted-foreground">Без групп</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Search */}
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Поиск учителя..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10"
+          />
+        </div>
+
+        {/* Teachers List */}
+        <div className="grid gap-4">
+          <AnimatePresence mode="popLayout">
+            {filteredTeachers.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <GraduationCap className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" />
+                  <p className="text-muted-foreground">
+                    {searchQuery
+                      ? 'Учителя не найдены'
+                      : 'Нет пользователей с ролью «Учитель»'}
+                  </p>
+                  {!searchQuery && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Назначьте роль на странице пользователей
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            ) : (
+              filteredTeachers.map((teacher) => {
+                const assignedGroups = getAssignedGroups(teacher.id);
+                return (
+                  <motion.div
+                    key={teacher.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    layout
+                  >
+                    <Card className="hover:shadow-md transition-shadow">
+                      <CardContent className="py-4">
+                        <div className="flex items-start gap-4">
+                          <Avatar className="h-12 w-12 mt-1">
+                            <AvatarImage src={teacher.avatar_url || undefined} />
+                            <AvatarFallback className="bg-primary/10 text-primary">
+                              {getInitials(teacher.full_name || teacher.email)}
+                            </AvatarFallback>
+                          </Avatar>
+                          
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold truncate">
+                              {teacher.full_name || teacher.email}
+                            </h3>
+                            {teacher.full_name && (
+                              <p className="text-sm text-muted-foreground truncate">
+                                {teacher.email}
+                              </p>
+                            )}
+                            
+                            {/* Assigned Groups */}
+                            {assignedGroups.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                {assignedGroups.map((group) => (
+                                  <Badge 
+                                    key={group.id} 
+                                    variant={group.is_primary ? 'default' : 'outline'}
+                                    className="text-xs py-0.5"
+                                  >
+                                    {group.is_primary && (
+                                      <Star className="w-3 h-3 mr-1 fill-current" />
+                                    )}
+                                    <Users className="w-3 h-3 mr-1" />
+                                    {group.name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-sm text-muted-foreground mt-2">
+                                Нет назначенных групп
+                              </p>
+                            )}
+                          </div>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedTeacher(teacher);
+                              setSelectedGroupId('');
+                              setIsPrimaryTeacher(false);
+                              setAssignDialogOpen(true);
+                            }}
+                          >
+                            <Link2 className="w-4 h-4 mr-1" />
+                            Группы
+                            {assignedGroups.length > 0 && (
+                              <Badge variant="secondary" className="ml-1 h-5 px-1.5">
+                                {assignedGroups.length}
+                              </Badge>
+                            )}
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* Assign Groups Dialog */}
+      <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Управление группами</DialogTitle>
+            <DialogDescription>
+              Назначьте группы для {selectedTeacher?.full_name || selectedTeacher?.email}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {/* Assigned groups list */}
+            <div>
+              <Label className="mb-2 block">Назначенные группы</Label>
+              {selectedTeacher && getAssignedGroups(selectedTeacher.id).length === 0 ? (
+                <p className="text-sm text-muted-foreground py-2">
+                  Нет назначенных групп
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedTeacher && getAssignedGroups(selectedTeacher.id).map((group) => (
+                    <div 
+                      key={group.id}
+                      className="flex items-center justify-between p-2 rounded-lg bg-muted/50"
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className={`p-1.5 rounded-lg ${group.is_primary ? 'bg-primary/10' : 'bg-muted'}`}>
+                          <Users className="w-4 h-4 text-primary" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium flex items-center gap-1">
+                            {group.name}
+                            {group.is_primary && (
+                              <Star className="w-3 h-3 text-primary fill-primary" />
+                            )}
+                          </p>
+                          {group.age_range && (
+                            <p className="text-xs text-muted-foreground">
+                              {group.age_range}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => handleRemoveGroup(selectedTeacher!.id, group.id)}
+                        disabled={saving}
+                      >
+                        <Unlink className="w-4 h-4 mr-1" />
+                        Убрать
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Add new group */}
+            {selectedTeacher && getAvailableGroups(selectedTeacher.id).length > 0 && (
+              <div className="pt-4 border-t">
+                <Label className="mb-2 block">Добавить группу</Label>
+                <div className="flex flex-col gap-3">
+                  <Select value={selectedGroupId} onValueChange={setSelectedGroupId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Выберите группу" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedTeacher && getAvailableGroups(selectedTeacher.id).map((group) => (
+                        <SelectItem key={group.id} value={group.id}>
+                          {group.name}
+                          {group.age_range && ` (${group.age_range})`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="primary-teacher" className="text-sm">
+                      Основной учитель группы
+                    </Label>
+                    <Switch
+                      id="primary-teacher"
+                      checked={isPrimaryTeacher}
+                      onCheckedChange={setIsPrimaryTeacher}
+                    />
+                  </div>
+
+                  <Button
+                    onClick={handleAssignGroup}
+                    disabled={!selectedGroupId || saving}
+                    className="w-full"
+                  >
+                    {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    <Plus className="w-4 h-4 mr-2" />
+                    Назначить группу
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {selectedTeacher && getAvailableGroups(selectedTeacher.id).length === 0 && groups.length > 0 && (
+              <p className="text-sm text-muted-foreground pt-4 border-t">
+                Все доступные группы уже назначены этому учителю
+              </p>
+            )}
+
+            {groups.length === 0 && (
+              <p className="text-sm text-muted-foreground pt-4 border-t">
+                Нет созданных групп. Создайте группы на странице групп.
+              </p>
+            )}
+          </div>
+          
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setAssignDialogOpen(false)}
+            >
+              Закрыть
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </AdminLayout>
+  );
+}
