@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Calendar, Save, Send, Loader2 } from 'lucide-react';
+import { ArrowLeft, Calendar, Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -12,11 +12,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useTranslation } from '@/i18n';
 import { useCreateHomework, useUpdateHomework } from '@/hooks/useHomework';
+import { HomeworkFileUpload } from './HomeworkFileUpload';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import type { HomeworkItem } from '@/services/homework';
+import type { HomeworkItem, Attachment } from '@/services/homework';
 
 interface TeacherHomeworkFormProps {
   homework?: HomeworkItem | null;
@@ -33,12 +33,12 @@ export const TeacherHomeworkForm: React.FC<TeacherHomeworkFormProps> = ({
   onBack,
   onSave,
 }) => {
-  const { t } = useTranslation();
   const isEditing = !!homework;
   
   const [title, setTitle] = useState(homework?.title || '');
   const [description, setDescription] = useState(homework?.description || '');
   const [groupId, setGroupId] = useState(homework?.groupId || '');
+  const [attachments, setAttachments] = useState<Attachment[]>(homework?.attachments || []);
   const [dueDate, setDueDate] = useState(
     homework?.dueDate 
       ? format(new Date(homework.dueDate), "yyyy-MM-dd'T'HH:mm")
@@ -65,7 +65,7 @@ export const TeacherHomeworkForm: React.FC<TeacherHomeworkFormProps> = ({
       description: description.trim() || null,
       groupId,
       dueDate: new Date(dueDate),
-      attachments: homework?.attachments || [],
+      attachments,
       createdBy: teacherId,
     };
     
@@ -155,6 +155,18 @@ export const TeacherHomeworkForm: React.FC<TeacherHomeworkFormProps> = ({
               className="rounded-xl"
             />
           </div>
+        </GlassCard>
+        
+        {/* File Attachments */}
+        <GlassCard className="p-4 space-y-3">
+          <label className="text-sm font-medium">Прикреплённые файлы</label>
+          <HomeworkFileUpload
+            homeworkId={homework?.id || 'new'}
+            uploaderId={teacherId}
+            type="homework"
+            existingAttachments={attachments}
+            onAttachmentsChange={setAttachments}
+          />
         </GlassCard>
         
         <div className="pt-4">

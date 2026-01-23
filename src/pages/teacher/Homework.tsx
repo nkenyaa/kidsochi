@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, BookOpen, Users, Calendar, MoreVertical, Edit, Trash2, Loader2 } from 'lucide-react';
+import { Plus, BookOpen, Users, Calendar, MoreVertical, Edit, Trash2, Loader2, Eye } from 'lucide-react';
 import { GlassBottomNav } from '@/components/ui/glass-bottom-nav';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import type { HomeworkItem } from '@/services/homework';
 const TeacherHomework = () => {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [homeworkToDelete, setHomeworkToDelete] = useState<HomeworkItem | null>(null);
@@ -126,6 +128,7 @@ const TeacherHomework = () => {
                   index={index}
                   onEdit={() => handleEdit(hw)}
                   onDelete={() => { setHomeworkToDelete(hw); setDeleteDialogOpen(true); }}
+                  onReview={() => navigate(`/teacher/homework/${hw.id}/review`)}
                 />
               ))
             )}
@@ -156,9 +159,10 @@ interface HomeworkCardProps {
   index: number;
   onEdit: () => void;
   onDelete: () => void;
+  onReview: () => void;
 }
 
-const HomeworkCard: React.FC<HomeworkCardProps> = ({ homework, groups, index, onEdit, onDelete }) => {
+const HomeworkCard: React.FC<HomeworkCardProps> = ({ homework, groups, index, onEdit, onDelete, onReview }) => {
   const { data: submissions = [] } = useSubmissionsForHomework(homework.id);
   const groupName = groups.find(g => g.id === homework.groupId)?.name || 'Группа';
   const dueDate = homework.dueDate ? new Date(homework.dueDate) : null;
@@ -191,6 +195,7 @@ const HomeworkCard: React.FC<HomeworkCardProps> = ({ homework, groups, index, on
           <DropdownMenu>
             <DropdownMenuTrigger asChild><button className="p-2 rounded-lg hover:bg-secondary"><MoreVertical className="w-5 h-5 text-muted-foreground" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onReview}><Eye className="w-4 h-4 mr-2" />Проверить работы</DropdownMenuItem>
               <DropdownMenuItem onClick={onEdit}><Edit className="w-4 h-4 mr-2" />Редактировать</DropdownMenuItem>
               <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive"><Trash2 className="w-4 h-4 mr-2" />Удалить</DropdownMenuItem>
             </DropdownMenuContent>

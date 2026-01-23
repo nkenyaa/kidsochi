@@ -45,6 +45,7 @@ const TeacherAlbums = lazy(() => import("./pages/teacher/Albums"));
 const TeacherClasses = lazy(() => import("./pages/teacher/Classes"));
 const TeacherSchedule = lazy(() => import("./pages/teacher/Schedule"));
 const TeacherHomework = lazy(() => import("./pages/teacher/Homework"));
+const TeacherSubmissionReview = lazy(() => import("./pages/teacher/SubmissionReview"));
 const TeacherChats = lazy(() => import("./pages/teacher/Chats"));
 const TeacherContent = lazy(() => import("./pages/teacher/Content"));
 
@@ -185,6 +186,11 @@ const App = () => (
             <Route path="/teacher/homework" element={
               <ProtectedRoute allowedRoles={['teacher']}>
                 <TeacherHomework />
+              </ProtectedRoute>
+            } />
+            <Route path="/teacher/homework/:homeworkId/review" element={
+              <ProtectedRoute allowedRoles={['teacher']}>
+                <TeacherSubmissionReview />
               </ProtectedRoute>
             } />
             <Route path="/teacher/chats" element={
