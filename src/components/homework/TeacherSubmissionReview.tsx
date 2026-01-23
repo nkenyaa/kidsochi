@@ -2,13 +2,15 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, User, Clock, CheckCircle2, MessageSquare, 
-  Send, Star, Paperclip, FileText, Image, Sparkles, Loader2
+  Send, Star, Paperclip, FileText, Image, Sparkles, Loader2,
+  LayoutGrid, List
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Chip } from '@/components/ui/chip';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
 import { 
@@ -22,6 +24,7 @@ import { toast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
+import { BulkGradingMode } from './BulkGradingMode';
 
 interface TeacherSubmissionReviewProps {
   homework: ExtendedHomework;
@@ -35,6 +38,7 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
   onGraded,
 }) => {
   const { t } = useTranslation();
+  const [gradingMode, setGradingMode] = useState<'single' | 'bulk'>('single');
   const [selectedSubmission, setSelectedSubmission] = useState<ExtendedSubmission | null>(null);
   const [grade, setGrade] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -44,10 +48,11 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
     strengths: string[];
     improvements: string[];
   } | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   
   const submissions = useMemo(() => 
     homeworkStore.getSubmissionsForHomework(homework.id),
-    [homework.id]
+    [homework.id, refreshKey]
   );
   
   const pendingSubmissions = submissions.filter(s => s.progressStatus === 'submitted');
@@ -196,9 +201,37 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
             <p className="text-xs text-muted-foreground">Проверено</p>
           </GlassCard>
         </div>
-        
-        {/* Pending submissions */}
+
+        {/* Mode Toggle */}
         {pendingSubmissions.length > 0 && (
+          <Tabs value={gradingMode} onValueChange={(v) => setGradingMode(v as 'single' | 'bulk')}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="single" className="gap-2">
+                <List className="w-4 h-4" />
+                По одной
+              </TabsTrigger>
+              <TabsTrigger value="bulk" className="gap-2">
+                <LayoutGrid className="w-4 h-4" />
+                Массовая проверка
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
+
+        {/* Bulk Grading Mode */}
+        {gradingMode === 'bulk' && pendingSubmissions.length > 0 && (
+          <BulkGradingMode
+            homework={homework}
+            submissions={submissions}
+            onGradingComplete={() => {
+              setRefreshKey(k => k + 1);
+              onGraded();
+            }}
+          />
+        )}
+        
+        {/* Single Grading Mode - Pending submissions */}
+        {gradingMode === 'single' && pendingSubmissions.length > 0 && (
           <div className="space-y-3">
             <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
               Ожидают проверки
@@ -246,8 +279,9 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
           </div>
         )}
         
-        {/* Grading form */}
-        <AnimatePresence>
+        {/* Grading form - Single mode only */}
+        {gradingMode === 'single' && (
+          <AnimatePresence>
           {selectedSubmission && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
@@ -399,6 +433,7 @@ export const TeacherSubmissionReview: React.FC<TeacherSubmissionReviewProps> = (
             </motion.div>
           )}
         </AnimatePresence>
+        )}
         
         {/* Graded submissions */}
         {gradedSubmissions.length > 0 && (
