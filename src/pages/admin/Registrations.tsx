@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ru } from 'date-fns/locale';
@@ -17,6 +17,10 @@ import {
   Mail,
   Download,
   FileSpreadsheet,
+  Send,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Badge } from '@/components/ui/badge';
@@ -54,6 +58,7 @@ interface RegistrationStats {
   weekRegistrations: number;
   parentsWithChildren: number;
   pendingLinks: number;
+  pendingInvitations: number;
 }
 
 interface UserRegistration {
@@ -76,16 +81,32 @@ interface ParentChildLink {
   child_name: string;
 }
 
+interface Invitation {
+  id: string;
+  email: string;
+  child_id: string;
+  child_name: string;
+  status: string;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  invited_by_name: string | null;
+}
+
+type TabType = 'registrations' | 'links' | 'invitations';
+
 const AdminRegistrations: React.FC = () => {
   const [stats, setStats] = useState<RegistrationStats | null>(null);
   const [registrations, setRegistrations] = useState<UserRegistration[]>([]);
   const [links, setLinks] = useState<ParentChildLink[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [activeTab, setActiveTab] = useState<'registrations' | 'links'>('registrations');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<TabType>('registrations');
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
       // Fetch registrations with roles and child counts
@@ -147,17 +168,15 @@ const AdminRegistrations: React.FC = () => {
 
       // Fetch parent profiles
       const parentIds = [...new Set(linksData?.map(l => l.parent_id) || [])];
-      const { data: parentProfiles } = await supabase
-        .from('profiles')
-        .select('id, email, full_name')
-        .in('id', parentIds);
+      const { data: parentProfiles } = parentIds.length > 0 
+        ? await supabase.from('profiles').select('id, email, full_name').in('id', parentIds)
+        : { data: [] };
 
       // Fetch child names
       const childIds = [...new Set(linksData?.map(l => l.child_id) || [])];
-      const { data: children } = await supabase
-        .from('children')
-        .select('id, full_name')
-        .in('id', childIds);
+      const { data: children } = childIds.length > 0
+        ? await supabase.from('children').select('id, full_name').in('id', childIds)
+        : { data: [] };
 
       const parentMap: Record<string, { email: string; full_name: string | null }> = {};
       parentProfiles?.forEach(p => {
@@ -182,6 +201,59 @@ const AdminRegistrations: React.FC = () => {
 
       setLinks(formattedLinks);
 
+      // Fetch invitations
+      const { data: invitationsData, error: invitationsError } = await supabase
+        .from('parent_invitations')
+        .select(`
+          id,
+          email,
+          child_id,
+          status,
+          created_at,
+          expires_at,
+          accepted_at,
+          invited_by
+        `)
+        .order('created_at', { ascending: false });
+
+      if (invitationsError) throw invitationsError;
+
+      // Fetch child names for invitations
+      const invChildIds = [...new Set(invitationsData?.map(i => i.child_id) || [])];
+      const { data: invChildren } = invChildIds.length > 0
+        ? await supabase.from('children').select('id, full_name').in('id', invChildIds)
+        : { data: [] };
+
+      // Fetch inviter names
+      const inviterIds = [...new Set(invitationsData?.filter(i => i.invited_by).map(i => i.invited_by!) || [])];
+      const { data: inviters } = inviterIds.length > 0
+        ? await supabase.from('profiles').select('id, full_name').in('id', inviterIds)
+        : { data: [] };
+
+      const invChildMap: Record<string, string> = {};
+      invChildren?.forEach(c => {
+        invChildMap[c.id] = c.full_name;
+      });
+
+      const inviterMap: Record<string, string> = {};
+      inviters?.forEach(p => {
+        inviterMap[p.id] = p.full_name || 'Неизвестно';
+      });
+
+      const formattedInvitations: Invitation[] = (invitationsData || []).map(i => ({
+        id: i.id,
+        email: i.email,
+        child_id: i.child_id,
+        child_name: invChildMap[i.child_id] || 'Unknown',
+        status: i.status,
+        created_at: i.created_at,
+        expires_at: i.expires_at,
+        accepted_at: i.accepted_at,
+        invited_by_name: i.invited_by ? inviterMap[i.invited_by] : null,
+      }));
+
+      setInvitations(formattedInvitations);
+
       // Calculate stats
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -203,23 +275,84 @@ const AdminRegistrations: React.FC = () => {
         r => r.role === 'parent' && r.linked_children_count === 0
       ).length;
 
+      const pendingInvs = formattedInvitations.filter(i => i.status === 'pending').length;
+
       setStats({
         totalUsers: registrationsData.length,
         todayRegistrations: todayCount,
         weekRegistrations: weekCount,
         parentsWithChildren: parentsWithKids,
         pendingLinks: parentsWithoutKids,
+        pendingInvitations: pendingInvs,
       });
     } catch (error) {
       console.error('Error fetching registration data:', error);
+      toast.error('Ошибка загрузки данных');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
+  // Initial fetch and realtime subscriptions
   useEffect(() => {
     fetchData();
-  }, []);
+
+    // Subscribe to realtime changes
+    const profilesChannel = supabase
+      .channel('registrations-profiles')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        () => {
+          console.log('Profiles changed, refreshing...');
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    const linksChannel = supabase
+      .channel('registrations-links')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'parent_children' },
+        () => {
+          console.log('Parent-child links changed, refreshing...');
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    const invitationsChannel = supabase
+      .channel('registrations-invitations')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'parent_invitations' },
+        () => {
+          console.log('Invitations changed, refreshing...');
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    const rolesChannel = supabase
+      .channel('registrations-roles')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_roles' },
+        () => {
+          console.log('User roles changed, refreshing...');
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(profilesChannel);
+      supabase.removeChannel(linksChannel);
+      supabase.removeChannel(invitationsChannel);
+      supabase.removeChannel(rolesChannel);
+    };
+  }, [fetchData]);
 
   const filteredRegistrations = registrations.filter(r => {
     const matchesSearch = 
@@ -235,12 +368,27 @@ const AdminRegistrations: React.FC = () => {
     (l.parent_name?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
   );
 
+  const filteredInvitations = invitations.filter(i => {
+    const matchesSearch = 
+      i.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      i.child_name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || i.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
   const roleLabels: Record<string, string> = {
     master: 'Мастер',
     admin: 'Админ',
     teacher: 'Учитель',
     parent: 'Родитель',
     student: 'Ученик',
+  };
+
+  const statusLabels: Record<string, string> = {
+    pending: 'Ожидает',
+    accepted: 'Принято',
+    expired: 'Истекло',
+    cancelled: 'Отменено',
   };
 
   const handleExport = (format: 'csv' | 'excel') => {
@@ -264,7 +412,7 @@ const AdminRegistrations: React.FC = () => {
       }
       
       toast.success(`Экспортировано ${filteredRegistrations.length} записей`);
-    } else {
+    } else if (activeTab === 'links') {
       const columns = [
         { key: 'parent_name', label: 'Родитель' },
         { key: 'parent_email', label: 'Email родителя' },
@@ -282,6 +430,26 @@ const AdminRegistrations: React.FC = () => {
       }
       
       toast.success(`Экспортировано ${filteredLinks.length} записей`);
+    } else {
+      const columns = [
+        { key: 'email', label: 'Email' },
+        { key: 'child_name', label: 'Ребёнок' },
+        { key: 'status', label: 'Статус', format: (v: unknown) => statusLabels[v as string] || String(v) },
+        { key: 'invited_by_name', label: 'Отправил' },
+        { key: 'created_at', label: 'Дата отправки', format: (v: unknown) => formatDateForExport(v as string) },
+        { key: 'expires_at', label: 'Истекает', format: (v: unknown) => formatDateForExport(v as string) },
+        { key: 'accepted_at', label: 'Принято', format: (v: unknown) => v ? formatDateForExport(v as string) : '' },
+      ];
+      
+      const filename = `invitations_${timestamp}`;
+      
+      if (format === 'csv') {
+        exportToCSV(filteredInvitations, columns, filename);
+      } else {
+        exportToExcel(filteredInvitations, columns, filename);
+      }
+      
+      toast.success(`Экспортировано ${filteredInvitations.length} записей`);
     }
   };
 
@@ -295,6 +463,22 @@ const AdminRegistrations: React.FC = () => {
     };
     const config = variants[role] || { variant: 'secondary', label: role };
     return <Badge variant={config.variant}>{config.label}</Badge>;
+  };
+
+  const getStatusBadge = (status: string) => {
+    const configs: Record<string, { variant: 'default' | 'secondary' | 'destructive' | 'outline'; icon: React.ReactNode }> = {
+      pending: { variant: 'secondary', icon: <Clock className="w-3 h-3 mr-1" /> },
+      accepted: { variant: 'default', icon: <CheckCircle className="w-3 h-3 mr-1" /> },
+      expired: { variant: 'outline', icon: <AlertCircle className="w-3 h-3 mr-1" /> },
+      cancelled: { variant: 'destructive', icon: <XCircle className="w-3 h-3 mr-1" /> },
+    };
+    const config = configs[status] || { variant: 'secondary', icon: null };
+    return (
+      <Badge variant={config.variant} className="flex items-center w-fit">
+        {config.icon}
+        {statusLabels[status] || status}
+      </Badge>
+    );
   };
 
   const statCards = [
@@ -323,9 +507,9 @@ const AdminRegistrations: React.FC = () => {
       color: 'purple' 
     },
     { 
-      label: 'Без детей', 
-      value: stats?.pendingLinks ?? 0, 
-      icon: Clock, 
+      label: 'Ожидают приглашения', 
+      value: stats?.pendingInvitations ?? 0, 
+      icon: Send, 
       color: 'yellow' 
     },
   ];
@@ -393,7 +577,7 @@ const AdminRegistrations: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant={activeTab === 'registrations' ? 'default' : 'outline'}
           onClick={() => setActiveTab('registrations')}
@@ -401,6 +585,7 @@ const AdminRegistrations: React.FC = () => {
         >
           <Users className="w-4 h-4" />
           Регистрации
+          <Badge variant="secondary" className="ml-1">{registrations.length}</Badge>
         </Button>
         <Button
           variant={activeTab === 'links' ? 'default' : 'outline'}
@@ -409,6 +594,16 @@ const AdminRegistrations: React.FC = () => {
         >
           <Link2 className="w-4 h-4" />
           Привязки детей
+          <Badge variant="secondary" className="ml-1">{links.length}</Badge>
+        </Button>
+        <Button
+          variant={activeTab === 'invitations' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('invitations')}
+          className="gap-2"
+        >
+          <Send className="w-4 h-4" />
+          Приглашения
+          <Badge variant="secondary" className="ml-1">{invitations.length}</Badge>
         </Button>
       </div>
 
@@ -437,6 +632,21 @@ const AdminRegistrations: React.FC = () => {
                 <SelectItem value="teacher">Учитель</SelectItem>
                 <SelectItem value="parent">Родитель</SelectItem>
                 <SelectItem value="student">Ученик</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          {activeTab === 'invitations' && (
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[180px]">
+                <Filter className="w-4 h-4 mr-2" />
+                <SelectValue placeholder="Все статусы" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Все статусы</SelectItem>
+                <SelectItem value="pending">Ожидает</SelectItem>
+                <SelectItem value="accepted">Принято</SelectItem>
+                <SelectItem value="expired">Истекло</SelectItem>
+                <SelectItem value="cancelled">Отменено</SelectItem>
               </SelectContent>
             </Select>
           )}
@@ -510,7 +720,7 @@ const AdminRegistrations: React.FC = () => {
               )}
             </TableBody>
           </Table>
-        ) : (
+        ) : activeTab === 'links' ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -557,6 +767,65 @@ const AdminRegistrations: React.FC = () => {
                         <div className="text-xs text-muted-foreground">
                           {formatDistanceToNow(new Date(link.created_at), { addSuffix: true, locale: ru })}
                         </div>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Email</TableHead>
+                <TableHead>Ребёнок</TableHead>
+                <TableHead>Статус</TableHead>
+                <TableHead>Отправил</TableHead>
+                <TableHead>Дата отправки</TableHead>
+                <TableHead>Истекает</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredInvitations.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                    Нет приглашений
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredInvitations.map((inv) => (
+                  <TableRow key={inv.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-muted-foreground" />
+                        {inv.email}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Baby className="w-4 h-4 text-accent-pink" />
+                        {inv.child_name}
+                      </div>
+                    </TableCell>
+                    <TableCell>{getStatusBadge(inv.status)}</TableCell>
+                    <TableCell>
+                      {inv.invited_by_name || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm">
+                        <div>{format(new Date(inv.created_at), 'dd.MM.yyyy HH:mm', { locale: ru })}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {formatDistanceToNow(new Date(inv.created_at), { addSuffix: true, locale: ru })}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm">
+                        <div>{format(new Date(inv.expires_at), 'dd.MM.yyyy HH:mm', { locale: ru })}</div>
+                        {new Date(inv.expires_at) < new Date() && inv.status === 'pending' && (
+                          <div className="text-xs text-destructive">Просрочено</div>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
